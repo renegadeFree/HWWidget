@@ -1,113 +1,226 @@
-# HW Widget
+# HW Widget Next
 
-Widget di monitoraggio per Windows 11 con materiale **acrilico/Mica**, grafici in tempo reale
-e un hub di controllo in stile Impostazioni di Windows.
+Widget di monitoraggio per Windows 11 con materiale acrilico/Mica, grafici in tempo
+reale, un hub di controllo in stile Impostazioni di Windows e moduli AI/DeepSeek.
 
-![Pannello](docs/hub.png)
+Questo è un **fork-riscrittura** di HW Widget 1.2.4: stessa idea, stessi cinque layout,
+stessa estetica (palette, tipografia, grafici, hub, menu, tray), ma codice nuovo,
+architettura modulare, prestazioni migliori e sicurezza impostata su basi diverse.
 
-![Pannello completo](docs/panel-graphs.png)
+- **Ramo fork**: `fork/hwwidget-next` (la versione classica resta su `main`, tag `v1.2.4`).
+- **Prodotto**: HW Widget Next 2.0.0 · `HWWidgetNext.exe` · .NET 10 LTS.
+- **Isolamento**: dati in `%LOCALAPPDATA%\HWWidgetNext`, installazione in
+  `%LOCALAPPDATA%\Programs\HWWidgetNext`. La vecchia HWWidget non viene toccata.
+- **Nessuna dipendenza NuGet di terze parti**: solo WPF/BCL e P/Invoke mirati.
 
-## Cosa mostra
+### Anteprime del fork
 
-| Elemento | Dati | Sorgente (nessun admin; per la GPU serve il driver NVIDIA) |
+| Hub di controllo | Widget live | DeepSeek |
 |---|---|---|
-| Rete | upload / download + grafici | `GetIfTable2` (IPv4+IPv6, sceglie l'adattatore attivo) |
-| CPU | utilizzo % e frequenza | `GetSystemTimes` + WMI per il clock |
-| GPU | utilizzo, VRAM, watt, temperatura | NVML (`nvml.dll` del driver NVIDIA; senza driver la sezione mostra `n/d` e il widget parte lo stesso) |
-| RAM | utilizzo, frequenza | `GlobalMemoryStatusEx` + SMBIOS |
-| Disco | lettura / scrittura | PDH con contatori in inglese |
+| ![Hub](docs/screenshots/hub-widget.png) | ![Widget principale](docs/screenshots/live-widget-main.png) | ![DeepSeek](docs/screenshots/live-widget-ds.png) |
 
-## Caratteristiche
+Altre immagini in [docs/screenshots](docs/screenshots) e i riferimenti della versione
+desktop in [docs/reference](docs/reference).
 
-- **Layout**: righe compatte, card per elemento, tessere, pannello a barre e pannello con grafici.
-- **Grafici**: stile area/linea/barre/scalini, durata 30 s → 10 min, aggiornamento 0,5/1/2 s.
-  Arrivano ai bordi del box (a destra, a sinistra e in basso dove serve) e si spengono con
-  una leggera sfumatura; il pieno sotto la linea sfuma verso il basso.
-- **Dettagli a comparsa**: l'icona accanto a CPU, GPU, RAM, Disco e Rete apre i valori per
-  core, gli engine della GPU, le capacità dei volumi e i dati dell'adattatore attivo.
-- **Materiale**: acrylic sfocato (sempre sfocato), Mica, Mica Alt, Acrylic DWM o pannello pieno.
-- **Multi monitor**: posizione ricordata per monitor (device id + offset in pixel fisici).
-- **Desktop**: *Tieni sul desktop* evita che Win+D nasconda il widget.
-- **Adattamento**: il contenuto si scala per entrare nella finestra e lo spazio libero lo
-  prendono i grafici; cresce solo quando una modifica dall'hub lo rende più alto.
-- **Lingue**: interfaccia in 14 lingue (italiano, inglese, russo, cinese, coreano, giapponese,
-  hindi, tedesco, spagnolo, francese, greco, portoghese, arabo).
-- **Hub di controllo**: una pagina per widget con tutte le opzioni, applicate in tempo reale,
-  più inserimento manuale di numeri e colori e riordino delle sezioni.
-  **Widget chiusi**: la configurazione resta salvata e si riapre da *Impostazioni app → Widget chiusi*.
-- **Tray**: doppio clic = hub, clic singolo = mostra/nascondi, tasto destro = menu.
-- **Avvio con Windows**, icona dell'app e installer standalone.
-- **Sezione AI** (solo numeri, senza grafici): budget rimasto, budget consumato e token
-  totali per ogni fornitore attivo. Saldo DeepSeek dall'API, spesa OpenAI/Anthropic dalle
-  API di fatturazione (chiavi salvate con DPAPI), token di ChatGPT/Claude dai log locali
-  delle CLI, budget rimasto = budget mensile − speso (budget per widget, nell'hub).
-  Spegnendo un fornitore le sue righe spariscono dal widget.
+> [!IMPORTANT]
+> **Cambio di sicurezza deliberato**: sono stati rimossi WebView2 e la raccolta automatica
+> del token di sessione DeepSeek. Il token di utilizzo, se serve, si incolla a mano
+> nell'Hub, viene verificato fail-closed e cifrato con DPAPI. Gli aggiornamenti automatici
+> sono **spenti** in questa build finché non viene configurato un canale firmato. Dettagli
+> in [docs/SICUREZZA.md](docs/SICUREZZA.md).
 
-  ![Widget AI](docs/ai.png)
+## Funzionalità
 
-- **Widget DeepSeek** dedicato (preset "Solo DeepSeek"), con gli stessi dati del monitor di
-  riferimento [Joyi-code/DeepSeekMonitorWindows](https://github.com/Joyi-code/DeepSeekMonitorWindows):
-  saldo e disponibilità, costo di oggi e del mese, una riga compatta per modello (badge, token,
-  barra della quota, cache hit, costo) e il grafico degli ultimi 7 giorni con valori e date.
-  In alto a destra un unico pulsante di aggiornamento: rilegge subito saldo, token e API.
-  Saldo dall'API ufficiale; uso, spesa e cache hit dalle API interne di
-  `platform.deepseek.com` (l'API ufficiale non li espone), con il token di sessione del sito.
-  Per prenderlo: *Hub → Impostazioni app → Chiavi → "Accedi e prendi il token (automatico)"*
-  apre platform.deepseek.com dentro l'app e lo salva da solo (come il monitor di riferimento:
-  WebView2 + script che legge `localStorage.userToken` e l'header `Authorization` delle
-  chiamate). Il pulsante *Metodo manuale* spiega in alternativa il copia-incolla da
-  F12 → Console. Il token scade: se i dati tornano `n/d`, ripeti (il login resta salvato).
+| Area | Cosa fa |
+|---|---|
+| Rete | upload/download dell'adattatore attivo, link, grafici; dettagli interfacce |
+| CPU | utilizzo, frequenza, nome; dettagli per core (PDH) |
+| GPU | utilizzo, VRAM, temperatura, watt, clock da NVML (senza driver NVIDIA: `n/d`); engine GPU su richiesta |
+| RAM | utilizzo e velocità configurata (SMBIOS), senza WMI |
+| Disco | lettura/scrittura (PDH), capacità volumi su richiesta |
+| Grafici | Area, Linea, Barre, Scalini reali; 30 s → 10 min; 0,5/1/2 s; auto-scala corretta anche per Rete/Disco; gradiente e dissolvenza laterale |
+| Layout | Righe compatte, Card per elemento, Tessere, Pannello (barre), Pannello + grafici |
+| Hub | stile Impostazioni di Windows: aggiungi widget, pagina completa per widget, impostazioni app, lingua (14 lingue), tema, materiale, dimensioni, colori, ordine, comportamento |
+| Dettagli | popup live per CPU (core), GPU (engine), RAM, dischi, rete |
+| AI | budget rimasto/consumato e token totali per DeepSeek, ChatGPT, Claude; log CLI locali Codex/Claude; chiavi opzionali |
+| DeepSeek | saldo ufficiale, disponibilità, costo oggi/mese, modelli con token/cache/costo, grafico ultimi 7 giorni, refresh |
+| Shell | tray, doppio clic Hub, menu contestuale completo, hotkey HUD `Ctrl+Alt+H` (fallback `Ctrl+Shift+H`), avvio con Windows, multi-monitor, Win+D, click-through, rendering CPU opzionale |
+| Sicurezza | DPAPI + entropia, niente backup segreti, HTTP senza redirect, risposte limitate, aggiornamenti firmati ECDSA P-256, installer atomico `asInvoker` |
 
-  Diagnostica: `HWWidget.exe --dstest` (saldo e uso, con le risposte grezze salvate in %TEMP%)
-  e `--dslogin-test` (catena di acquisizione del token).
+## Sicurezza in pratica
 
-  ![Widget DeepSeek](docs/deepseek.png)
+- **Chiavi e token** stanno solo in `%LOCALAPPDATA%\HWWidgetNext\secrets.dat`
+  (DPAPI CurrentUser + entropia); nessun `.bak`, nessuna copia in `backup\`.
+  Le PasswordBox non vengono mai precompilate. Si può cancellare tutto dall'Hub.
+- **DeepSeek**: il saldo usa l'API key ufficiale. Token/richieste/cache/costi vengono
+  dalle API interne della dashboard e richiedono il **token di sessione del sito**,
+  inserito manualmente. È una credenziale di account: usalo solo se necessario e
+  cancellalo quando non serve. Nessuna WebView, nessun cookie, nessun hook JS.
+- **Aggiornamenti**: il canale è spento se la build non incorpora feed HTTPS + chiave
+  pubblica ECDSA P-256. Quando configurato: manifest firmato, SHA-256/dimensione
+  obbligatori, allowlist host, niente redirect automatici, file esclusivo sotto
+  `%LOCALAPPDATA%`, conferma utente, nessuna modalità silenziosa.
+- **Rete**: solo HTTPS verso host fissi; `AllowAutoRedirect=false`; risposte max 4 MB;
+  nessun header di autenticazione su host diversi; nessun dump di risposte in `%TEMP%`.
+- **Dati**: `--selftest` è offline; nessuna telemetria; l'import legacy copia solo i
+  JSON dei widget, mai chiavi o profili browser.
+- **Limite dichiarato**: DPAPI e ACL non isolano da malware che gira nello stesso
+  account. Vedi [docs/SICUREZZA.md](docs/SICUREZZA.md).
 
-- **Aggiornamento automatico** dalle release GitHub: controlla, chiede, scarica e riavvia.
-  Se la release pubblica anche `HWWidgetSetup-….exe.sha256` oppure `SHA256SUMS.txt`, l'installer
-  scaricato viene verificato prima di essere eseguito (senza hash la verifica è saltata).
-  `HWWidget.exe --update-silent` fa lo stesso giro senza interfaccia (per aggiornamenti
-  pianificati e per verificare una release appena pubblicata).
+## Struttura del fork
 
-## Struttura
-
-```
-Program.cs          AppController, tray icon, istanze multiple
-MainWindow.xaml*    finestra widget (senza cornice, ridimensionamento a mano)
-WidgetView.cs       i 5 layout e il binding dei dati
-Sparkline.cs        grafici (ring buffer condiviso, 4 stili)
-DeepSeekLogin.cs    accesso a platform.deepseek.com in WebView2 per il token di utilizzo
-Sensors.cs          sampler: rete, CPU, RAM, disco, GPU (NVML), accent blur, PDH
-WidgetConfig.cs     configurazione per widget + palette chiaro/scuro
-ControlHub.cs       hub di controllo in stile impostazioni
-HubTheme.cs         template WPF (pulsanti, switch, slider, combo, card)
-Backdrop.cs         materiale finestra (accent blur / Mica / Acrylic)
-SelfTest.cs         controlli eseguibili: HWWidget.exe --selftest
-Setup/              installer standalone (progetto separato)
+```text
+HWWidget.Next.sln
+src/
+  HWWidget.Core/            modelli, infrastruttura, sicurezza, sensori, AI, UI
+  HWWidgetNext/             eseguibile, manifest, icona, CLI
+  HWWidgetNext.Setup/       installer per-utente con payload verificato
+tests/HWWidgetNext.Tests/   runner console offline (Core, AI, sensori, widget, hub, update)
+tools/HWWidgetNext.Release/ chiavi P-256, firma e verifica manifest
+docs/                       piano, architettura, sicurezza, verifica, riferimenti grafici
+build.ps1                   build / test / publish / installer
 ```
 
-## Compilare
+Dettagli in [docs/ARCHITETTURA.md](docs/ARCHITETTURA.md); piano e audit in
+[docs/PIANO.md](docs/PIANO.md); risultati delle prove in [docs/VERIFICA.md](docs/VERIFICA.md).
+
+## Requisiti e build
+
+Serve Windows 10/11 x64 e **.NET SDK 10** (LTS). In questo ambiente il fork usa
+`C:\Users\Paolo\.dotnet10` (SDK 10.0.405), installato con lo script ufficiale
+`dotnet-install.ps1`. `build.ps1` lo rileva automaticamente.
 
 ```powershell
-dotnet build -c Release                     # app
-dotnet run --project . -- --selftest        # controlli dei sensori e delle configurazioni
-                                            # (include posizione/dimensioni e sezione AI)
-dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true `
-  -p:IncludeNativeLibrariesForSelfExtract=true -o dist      # serve anche a WebView2
+# Build Release della soluzione
+.\build.ps1 -Target build
+
+# Test offline (nessuna rete, registro o chiave reale)
+.\build.ps1 -Target test
+
+# Publish self-contained + installer, artefatti in artifacts\
+.\build.ps1 -Target all
+
+# Solo publish app o solo installer
+.\build.ps1 -Target publish
+.\build.ps1 -Target installer
 ```
 
-Installer standalone (include il runtime, nessun prerequisito sul PC di destinazione):
+Comandi equivalenti con il SDK locale:
 
 ```powershell
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true `
-  -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist-sc
-dotnet publish Setup/Setup.csproj -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-  -p:EnableCompressionInSingleFile=true -o installer
+$env:DOTNET_ROOT = "$env:USERPROFILE\.dotnet10"
+$env:PATH = "$env:DOTNET_ROOT;$env:PATH"
+dotnet build HWWidget.Next.sln -c Release
+dotnet run --project tests\HWWidgetNext.Tests -c Release --no-build
 ```
 
-## Impostazioni
+Artefatti prodotti da `-Target all`:
 
-I file di configurazione stanno in `%APPDATA%\HWWidget\` (`settings.json` per il primo widget,
-`settings-<id>.json` per gli altri) e si gestiscono da soli: valori fuori scala vengono corretti
-al caricamento.
+- `artifacts\HWWidgetNext.exe` — applicazione self-contained single-file;
+- `artifacts\HWWidgetNextSetup.exe` — installer per-utente con payload incorporato e hash;
+- `dist-next\HWWidgetNext.exe.sha256` — hash del payload per verifiche di release.
+
+## Uso
+
+```text
+HWWidgetNext.exe [--hub] [--data-dir <cartella>]
+HWWidgetNext.exe --import-legacy [--legacy-dir <cartella>] [--force]
+HWWidgetNext.exe --selftest
+HWWidgetNext.exe --version
+```
+
+- Avvio normale: icona nel tray e widget configurati. Clic sinistro sul tray:
+  mostra/nascondi; doppio clic: Hub; tasto destro: menu.
+- `--hub` apre l'Hub (anche nell'istanza già attiva).
+- `--import-legacy` importa i soli widget dalla vecchia installazione
+  (`%APPDATA%\HWWidget`): posizione, layout, colori, scala, grafici. Non copia
+  `keys.dat`, `.bak` o `webview`; richiede `--force` per sovrascrivere widget esistenti.
+- `--data-dir` isola dati e istanza (usato dai test; utile per profili separati).
+- `--selftest` esegue controlli offline (config, DPAPI, lingua, preset, formattazioni)
+  in una directory temporanea casuale rimossa al termine.
+- HUD/clic attraverso: attivabile dal menu o dall'Hub; per uscire `Ctrl+Alt+H`
+  (oppure menu del tray). In HUD il widget non riceve clic, il tray resta accessibile.
+- Tema chiaro/scuro/sistema, materiale (Acrylic sfocato, Mica, Mica Alt, Acrylic DWM,
+  pannello pieno), opacità, trasparenza e scala sono nell'Hub o nel menu contestuale.
+
+### Configurazione AI e DeepSeek
+
+In **Hub → Impostazioni app**:
+
+- **DeepSeek API key** (ufficiale, solo endpoint `/user/balance`): per il saldo.
+- **Token di utilizzo DeepSeek** (opzionale, API interne dashboard): per token, cache,
+  spesa di oggi/mese e grafico. Prendilo dal browser con login su
+  `https://platform.deepseek.com/` → F12 → Console →
+  `JSON.parse(localStorage.userToken).value`, poi incollalo nell'Hub e premi
+  **Verifica e salva token DeepSeek**. Il token scade: se i dati tornano `n/d`, ripeti.
+  È una credenziale di sessione: non condividerla e cancellala quando non serve.
+- **OpenAI admin key** / **Anthropic admin key** (opzionali): spese del mese corrente
+  (UTC) e ultimi 7 giorni tramite API di fatturazione; servono permessi admin/billing.
+- **Token Codex/Claude**: letti in locale dai log delle rispettive CLI, senza chiavi.
+  I limiti di reset degli abbonamenti non sono esposti da API pubbliche.
+- I budget mensili (USD) si impostano nella pagina del widget; il refresh AI è
+  configurabile (5/15/60/180 min) o manuale dal pulsante del widget/Hub.
+
+### Aggiornamenti firmati (opzionale)
+
+La build consegnata non include feed né chiave: gli aggiornamenti automatici sono
+disattivati e l'Hub lo dichiara. Per un fork pubblicato:
+
+1. genera una coppia P-256 con `HWWidgetNext.Release keygen --private <file> --public <file>`;
+2. custodisci la chiave privata fuori dal repository (idealmente offline);
+3. pubblica `update.json` firmato e l'installer `HWWidgetNextSetup.exe` su HTTPS;
+4. compila con:
+
+```powershell
+dotnet build HWWidget.Next.sln -c Release `
+  -p:UpdateFeedUrl="https://github.com/<owner>/<repo>/releases/latest/download/update.json" `
+  -p:UpdatePublicKeyPem="-----BEGIN PUBLIC KEY-----...
+-----END PUBLIC KEY-----"
+```
+
+Il formato del manifest, la canonicalizzazione e i comandi di `HWWidgetNext.Release`
+sono in [tools/HWWidgetNext.Release/README.md](tools/HWWidgetNext.Release/README.md) e in
+[docs/SICUREZZA.md](docs/SICUREZZA.md). Senza entrambi i parametri il canale resta spento.
+
+## Installazione
+
+`HWWidgetNextSetup.exe` è un installer WPF per-utente (`asInvoker`, nessun admin):
+
+- verifica SHA-256 del payload incorporato prima di scrivere;
+- installa in `%LOCALAPPDATA%\Programs\HWWidgetNext` in modo atomico con rollback;
+- crea collegamenti (Start menu, desktop opzionale) con `IShellLinkW`;
+- imposta l'avvio con Windows solo se selezionato (HKCU `Run\HWWidgetNext`);
+- registra la voce di disinstallazione in `Apps & features`;
+- `--verify` controlla il payload senza installare; `--uninstall` chiede conferma;
+  `--update --wait-pid <pid>` è il percorso usato dall'aggiornamento firmato.
+
+La disinstallazione rimuove applicazione, collegamenti, avvio automatico e **segreti**
+(`secrets.dat`), lasciando le impostazioni widget in `%LOCALAPPDATA%\HWWidgetNext`.
+
+## Note su differenze e limiti
+
+- **Rimozione dell'acquisizione automatica del token DeepSeek**: scelta di sicurezza;
+  resta il flusso manuale con verifica. Non viene più creato alcun profilo WebView2.
+- **Aggiornamenti spenti senza feed+chiave**: scelta di sicurezza; il codice firmato è
+  presente e testato, va solo configurato in build.
+- **WMI rimosso**: clock CPU da API nativa, velocità RAM da SMBIOS; su macchine che non
+  espongono SMBIOS la velocità può risultare `n/d` (fallback previsto).
+- **GPU**: solo NVML (driver NVIDIA). Su AMD/Intel la sezione GPU mostra `n/d` senza
+  impedire l'avvio, come nella versione classica.
+- **Dati separati**: il fork non legge automaticamente le impostazioni della vecchia
+  HWWidget; usa `--import-legacy` (solo widget). Le credenziali vanno reinserite.
+- **Localizzazione**: le ~140 voci storiche mantengono le 14 lingue; le nuove voci
+  dell'Hub/sicurezza ricadono sull'italiano (o sull'inglese storico), senza traduzioni
+  automatiche inventate. Vedi limiti in [docs/VERIFICA.md](docs/VERIFICA.md).
+- **Firma Authenticode**: gli artefatti del fork non hanno un certificato commerciale;
+  gli aggiornamenti sono autenticati dal manifest P-256. Per distribuzione pubblica si
+  raccomanda anche la firma del setup.
+
+## Documentazione
+
+- [docs/PIANO.md](docs/PIANO.md) — analisi, audit, piano completo, criteri di accettazione.
+- [docs/ARCHITETTURA.md](docs/ARCHITETTURA.md) — moduli, flussi, scelte tecniche.
+- [docs/SICUREZZA.md](docs/SICUREZZA.md) — modello di minaccia, controlli, rischi residui.
+- [SECURITY.md](SECURITY.md) — sintesi e segnalazioni.
+- [docs/VERIFICA.md](docs/VERIFICA.md) — test, misure, screenshot e confronto visivo.
+- [CHANGELOG.md](CHANGELOG.md) — modifiche del fork.

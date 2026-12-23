@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>false</UseWindowsForms>
+    <AssemblyName>HWWidgetNextSetup</AssemblyName>
+    <RootNamespace>HWWidgetNext.Setup</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\HWWidgetNext\app.ico</ApplicationIcon>
+    <StartupObject>HWWidgetNext.Setup.Program</StartupObject>
+    <PublishSingleFile Condition="'$(PublishSingleFile)' == ''">true</PublishSingleFile>
+    <SelfContained Condition="'$(SelfContained)' == ''">true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType Condition="'$(Configuration)' == 'Release'">embedded</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\dist-next\HWWidgetNext.exe" LogicalName="HWWidgetNext.exe"
+                      Condition="Exists('..\..\dist-next\HWWidgetNext.exe')" />
+    <EmbeddedResource Include="..\..\dist-next\HWWidgetNext.exe.sha256" LogicalName="HWWidgetNext.sha256"
+                      Condition="Exists('..\..\dist-next\HWWidgetNext.exe.sha256')" />
+    <EmbeddedResource Include="..\HWWidgetNext\app.ico" LogicalName="app.ico" />
+  </ItemGroup>
+</Project>

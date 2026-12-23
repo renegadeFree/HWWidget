@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Core è net10.0-windows (WPF); il tool è una console che referenzia Core. -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>HWWidgetNext.Release</AssemblyName>
+    <RootNamespace>HWWidgetNext.Release</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\HWWidget.Core\HWWidget.Core.csproj" />
+  </ItemGroup>
+</Project>

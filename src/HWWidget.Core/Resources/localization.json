@@ -1,0 +1,1261 @@
+{
+  "languages": [
+    {
+      "code": "it-IT",
+      "name": "Italiano"
+    },
+    {
+      "code": "en-GB",
+      "name": "English"
+    },
+    {
+      "code": "en-US",
+      "name": "English (US)"
+    },
+    {
+      "code": "ru-RU",
+      "name": "Русский"
+    },
+    {
+      "code": "zh-CN",
+      "name": "中文（简体）"
+    },
+    {
+      "code": "ko-KR",
+      "name": "한국어"
+    },
+    {
+      "code": "ja-JP",
+      "name": "日本語"
+    },
+    {
+      "code": "hi-IN",
+      "name": "हिन्दी"
+    },
+    {
+      "code": "de-DE",
+      "name": "Deutsch"
+    },
+    {
+      "code": "es-ES",
+      "name": "Español"
+    },
+    {
+      "code": "fr-FR",
+      "name": "Français"
+    },
+    {
+      "code": "el-GR",
+      "name": "Ελληνικά"
+    },
+    {
+      "code": "pt-PT",
+      "name": "Português"
+    },
+    {
+      "code": "ar-SA",
+      "name": "العربية"
+    }
+  ],
+  "entries": {
+    "HW Widget": {
+      "en-GB": "HW Widget",
+      "it-IT": "HW Widget",
+      "ru-RU": "HW Widget",
+      "zh-CN": "HW Widget",
+      "ko-KR": "HW Widget",
+      "ja-JP": "HW Widget",
+      "hi-IN": "HW Widget",
+      "de-DE": "HW Widget",
+      "es-ES": "HW Widget",
+      "fr-FR": "HW Widget",
+      "el-GR": "HW Widget",
+      "pt-PT": "HW Widget",
+      "ar-SA": "HW Widget"
+    },
+    "Hub di controllo": {
+      "en-GB": "Control Hub",
+      "it-IT": "Hub di controllo",
+      "ru-RU": "Центр управления",
+      "zh-CN": "控制中心",
+      "ko-KR": "제어 센터",
+      "ja-JP": "コントロール ハブ",
+      "hi-IN": "नियंत्रण केंद्र",
+      "de-DE": "Steuerungs-Hub",
+      "es-ES": "Centro de control",
+      "fr-FR": "Centre de contrôle",
+      "el-GR": "Κέντρο ελέγχου",
+      "pt-PT": "Centro de controlo",
+      "ar-SA": "مركز التحكم"
+    },
+    "Aggiungi widget": {
+      "en-GB": "Add widget",
+      "it-IT": "Aggiungi widget",
+      "ru-RU": "Добавить виджет",
+      "zh-CN": "添加小部件",
+      "ko-KR": "위젯 추가",
+      "ja-JP": "ウィジェットを追加",
+      "hi-IN": "विजेट जोड़ें",
+      "de-DE": "Widget hinzufügen",
+      "es-ES": "Añadir widget",
+      "fr-FR": "Ajouter un widget",
+      "el-GR": "Προσθήκη widget",
+      "pt-PT": "Adicionar widget",
+      "ar-SA": "إضافة أداة"
+    },
+    "Impostazioni app": {
+      "en-GB": "App settings",
+      "it-IT": "Impostazioni app",
+      "ru-RU": "Настройки приложения",
+      "zh-CN": "应用设置",
+      "ko-KR": "앱 설정",
+      "ja-JP": "アプリ設定",
+      "hi-IN": "ऐप सेटिंग्स",
+      "de-DE": "App-Einstellungen",
+      "es-ES": "Configuración de la aplicación",
+      "fr-FR": "Paramètres de l'application",
+      "el-GR": "Ρυθμίσεις εφαρμογής",
+      "pt-PT": "Definições da aplicação",
+      "ar-SA": "إعدادات التطبيق"
+    },
+    "Nuovi pannelli": {
+      "en-GB": "New panels",
+      "it-IT": "Nuovi pannelli",
+      "ru-RU": "Новые панели",
+      "zh-CN": "新建面板",
+      "ko-KR": "새 패널",
+      "ja-JP": "新しいパネル",
+      "hi-IN": "नए पैनल",
+      "de-DE": "Neue Panels",
+      "es-ES": "Nuevos paneles",
+      "fr-FR": "Nouveaux panneaux",
+      "el-GR": "Νέα πάνελ",
+      "pt-PT": "Novos painéis",
+      "ar-SA": "لوحات جديدة"
+    },
+    "WIDGET": {
+      "en-GB": "WIDGET",
+      "it-IT": "WIDGET",
+      "ru-RU": "ВИДЖЕТЫ",
+      "zh-CN": "小组件",
+      "ko-KR": "위젯",
+      "ja-JP": "ウィジェット",
+      "hi-IN": "विजेट",
+      "de-DE": "WIDGETS",
+      "es-ES": "WIDGETS",
+      "fr-FR": "WIDGETS",
+      "el-GR": "WIDGET",
+      "pt-PT": "WIDGETS",
+      "ar-SA": "الأدوات"
+    },
+    "APPLICAZIONE": {
+      "en-GB": "APPLICATION",
+      "it-IT": "APPLICAZIONE",
+      "ru-RU": "ПРИЛОЖЕНИЕ",
+      "zh-CN": "应用程序",
+      "ko-KR": "앱",
+      "ja-JP": "アプリ",
+      "hi-IN": "ऐप",
+      "de-DE": "ANWENDUNG",
+      "es-ES": "APLICACIÓN",
+      "fr-FR": "APPLICATION",
+      "el-GR": "ΕΦΑΡΜΟΓΗ",
+      "pt-PT": "APLICAÇÃO",
+      "ar-SA": "التطبيق"
+    },
+    "TUTTO": {
+      "en-GB": "ALL",
+      "it-IT": "TUTTO",
+      "ru-RU": "ВСЁ",
+      "zh-CN": "全部",
+      "ko-KR": "전체",
+      "ja-JP": "すべて",
+      "hi-IN": "सभी",
+      "de-DE": "ALLES",
+      "es-ES": "TODO",
+      "fr-FR": "TOUT",
+      "el-GR": "ΟΛΑ",
+      "pt-PT": "TUDO",
+      "ar-SA": "الكل"
+    },
+    "RETE": {
+      "en-GB": "NETWORK",
+      "it-IT": "RETE",
+      "ru-RU": "СЕТЬ",
+      "zh-CN": "网络",
+      "ko-KR": "네트워크",
+      "ja-JP": "ネットワーク",
+      "hi-IN": "नेटवर्क",
+      "de-DE": "NETZWERK",
+      "es-ES": "RED",
+      "fr-FR": "RÉSEAU",
+      "el-GR": "ΔΙΚΤΥΟ",
+      "pt-PT": "REDE",
+      "ar-SA": "الشبكة"
+    },
+    "NET": {
+      "en-GB": "NETWORK",
+      "it-IT": "NET",
+      "ru-RU": "СЕТЬ",
+      "zh-CN": "网络",
+      "ko-KR": "네트워크",
+      "ja-JP": "ネットワーク",
+      "hi-IN": "नेटवर्क",
+      "de-DE": "NETZWERK",
+      "es-ES": "RED",
+      "fr-FR": "RÉSEAU",
+      "el-GR": "ΔΙΚΤΥΟ",
+      "pt-PT": "REDE",
+      "ar-SA": "الشبكة"
+    },
+    "DISCO": {
+      "en-GB": "DISK",
+      "it-IT": "DISCO",
+      "ru-RU": "ДИСК",
+      "zh-CN": "磁盘",
+      "ko-KR": "디스크",
+      "ja-JP": "ディスク",
+      "hi-IN": "डिस्क",
+      "de-DE": "DATENTRÄGER",
+      "es-ES": "DISCO",
+      "fr-FR": "DISQUE",
+      "el-GR": "ΔΙΣΚΟΣ",
+      "pt-PT": "DISCO",
+      "ar-SA": "القرص"
+    },
+    "Saldo": {
+      "en-GB": "Balance",
+      "it-IT": "Saldo",
+      "ru-RU": "Баланс",
+      "zh-CN": "余额",
+      "ko-KR": "잔액",
+      "ja-JP": "残高",
+      "hi-IN": "शेष",
+      "de-DE": "Guthaben",
+      "es-ES": "Saldo",
+      "fr-FR": "Solde",
+      "el-GR": "Υπόλοιπο",
+      "pt-PT": "Saldo",
+      "ar-SA": "الرصيد"
+    },
+    "disponibile": {
+      "en-GB": "available",
+      "it-IT": "disponibile",
+      "ru-RU": "доступно",
+      "zh-CN": "可用",
+      "ko-KR": "사용 가능",
+      "ja-JP": "利用可能",
+      "hi-IN": "उपलब्ध",
+      "de-DE": "verfügbar",
+      "es-ES": "disponible",
+      "fr-FR": "disponible",
+      "el-GR": "διαθέσιμο",
+      "pt-PT": "disponível",
+      "ar-SA": "متاح"
+    },
+    "non disponibile": {
+      "en-GB": "unavailable",
+      "it-IT": "non disponibile",
+      "ru-RU": "недоступно",
+      "zh-CN": "不可用",
+      "ko-KR": "사용 불가",
+      "ja-JP": "利用不可",
+      "hi-IN": "अनुपलब्ध",
+      "de-DE": "nicht verfügbar",
+      "es-ES": "no disponible",
+      "fr-FR": "indisponible",
+      "el-GR": "μη διαθέσιμο",
+      "pt-PT": "indisponível",
+      "ar-SA": "غير متاح"
+    },
+    "Oggi": {
+      "en-GB": "Today",
+      "it-IT": "Oggi",
+      "ru-RU": "Сегодня",
+      "zh-CN": "今天",
+      "ko-KR": "오늘",
+      "ja-JP": "今日",
+      "hi-IN": "आज",
+      "de-DE": "Heute",
+      "es-ES": "Hoy",
+      "fr-FR": "Aujourd'hui",
+      "el-GR": "Σήμερα",
+      "pt-PT": "Hoje",
+      "ar-SA": "اليوم"
+    },
+    "Mese": {
+      "en-GB": "Month",
+      "it-IT": "Mese",
+      "ru-RU": "Месяц",
+      "zh-CN": "本月",
+      "ko-KR": "이번 달",
+      "ja-JP": "今月",
+      "hi-IN": "महीना",
+      "de-DE": "Monat",
+      "es-ES": "Mes",
+      "fr-FR": "Mois",
+      "el-GR": "Μήνας",
+      "pt-PT": "Mês",
+      "ar-SA": "الشهر"
+    },
+    "Consumo": {
+      "en-GB": "Usage",
+      "it-IT": "Consumo",
+      "ru-RU": "Расход",
+      "zh-CN": "用量",
+      "ko-KR": "사용량",
+      "ja-JP": "使用量",
+      "hi-IN": "उपयोग",
+      "de-DE": "Nutzung",
+      "es-ES": "Consumo",
+      "fr-FR": "Utilisation",
+      "el-GR": "Χρήση",
+      "pt-PT": "Utilização",
+      "ar-SA": "الاستخدام"
+    },
+    "Uso": {
+      "en-GB": "Usage",
+      "it-IT": "Uso",
+      "ru-RU": "Использование",
+      "zh-CN": "使用率",
+      "ko-KR": "사용률",
+      "ja-JP": "使用率",
+      "hi-IN": "उपयोग",
+      "de-DE": "Nutzung",
+      "es-ES": "Uso",
+      "fr-FR": "Utilisation",
+      "el-GR": "Χρήση",
+      "pt-PT": "Utilização",
+      "ar-SA": "الاستخدام"
+    },
+    "Temp": {
+      "en-GB": "Temp",
+      "it-IT": "Temp",
+      "ru-RU": "Темп.",
+      "zh-CN": "温度",
+      "ko-KR": "온도",
+      "ja-JP": "温度",
+      "hi-IN": "तापमान",
+      "de-DE": "Temp.",
+      "es-ES": "Temp.",
+      "fr-FR": "Temp.",
+      "el-GR": "Θερμ.",
+      "pt-PT": "Temp.",
+      "ar-SA": "الحرارة"
+    },
+    "VRAM": {
+      "en-GB": "VRAM",
+      "it-IT": "VRAM",
+      "ru-RU": "VRAM",
+      "zh-CN": "VRAM",
+      "ko-KR": "VRAM",
+      "ja-JP": "VRAM",
+      "hi-IN": "VRAM",
+      "de-DE": "VRAM",
+      "es-ES": "VRAM",
+      "fr-FR": "VRAM",
+      "el-GR": "VRAM",
+      "pt-PT": "VRAM",
+      "ar-SA": "VRAM"
+    },
+    "Lettura": {
+      "en-GB": "Read",
+      "it-IT": "Lettura",
+      "ru-RU": "Чтение",
+      "zh-CN": "读取",
+      "ko-KR": "읽기",
+      "ja-JP": "読み取り",
+      "hi-IN": "पढ़ना",
+      "de-DE": "Lesen",
+      "es-ES": "Lectura",
+      "fr-FR": "Lecture",
+      "el-GR": "Ανάγνωση",
+      "pt-PT": "Leitura",
+      "ar-SA": "قراءة"
+    },
+    "Scrittura": {
+      "en-GB": "Write",
+      "it-IT": "Scrittura",
+      "ru-RU": "Запись",
+      "zh-CN": "写入",
+      "ko-KR": "쓰기",
+      "ja-JP": "書き込み",
+      "hi-IN": "लिखना",
+      "de-DE": "Schreiben",
+      "es-ES": "Escritura",
+      "fr-FR": "Écriture",
+      "el-GR": "Εγγραφή",
+      "pt-PT": "Escrita",
+      "ar-SA": "كتابة"
+    },
+    "Upload": {
+      "en-GB": "Upload",
+      "it-IT": "Upload",
+      "ru-RU": "Загрузка",
+      "zh-CN": "上传",
+      "ko-KR": "업로드",
+      "ja-JP": "アップロード",
+      "hi-IN": "अपलोड",
+      "de-DE": "Upload",
+      "es-ES": "Subida",
+      "fr-FR": "Envoi",
+      "el-GR": "Μεταφόρτωση",
+      "pt-PT": "Upload",
+      "ar-SA": "رفع"
+    },
+    "Download": {
+      "en-GB": "Download",
+      "it-IT": "Download",
+      "ru-RU": "Скачивание",
+      "zh-CN": "下载",
+      "ko-KR": "다운로드",
+      "ja-JP": "ダウンロード",
+      "hi-IN": "डाउनलोड",
+      "de-DE": "Download",
+      "es-ES": "Descarga",
+      "fr-FR": "Téléchargement",
+      "el-GR": "Λήψη",
+      "pt-PT": "Download",
+      "ar-SA": "تنزيل"
+    },
+    "Lingua": {
+      "en-GB": "Language",
+      "it-IT": "Lingua",
+      "ru-RU": "Язык",
+      "zh-CN": "语言",
+      "ko-KR": "언어",
+      "ja-JP": "言語",
+      "hi-IN": "भाषा",
+      "de-DE": "Sprache",
+      "es-ES": "Idioma",
+      "fr-FR": "Langue",
+      "el-GR": "Γλώσσα",
+      "pt-PT": "Idioma",
+      "ar-SA": "اللغة"
+    },
+    "Dimensioni": {
+      "en-GB": "Size",
+      "it-IT": "Dimensioni",
+      "ru-RU": "Размер",
+      "zh-CN": "尺寸",
+      "ko-KR": "크기",
+      "ja-JP": "サイズ",
+      "hi-IN": "आकार",
+      "de-DE": "Größe",
+      "es-ES": "Tamaño",
+      "fr-FR": "Taille",
+      "el-GR": "Μέγεθος",
+      "pt-PT": "Tamanho",
+      "ar-SA": "الحجم"
+    },
+    "Grafici": {
+      "en-GB": "Graphs",
+      "it-IT": "Grafici",
+      "ru-RU": "Графики",
+      "zh-CN": "图表",
+      "ko-KR": "그래프",
+      "ja-JP": "グラフ",
+      "hi-IN": "ग्राफ़",
+      "de-DE": "Diagramme",
+      "es-ES": "Gráficos",
+      "fr-FR": "Graphiques",
+      "el-GR": "Γραφήματα",
+      "pt-PT": "Gráficos",
+      "ar-SA": "الرسوم البيانية"
+    },
+    "Comportamento": {
+      "en-GB": "Behavior",
+      "it-IT": "Comportamento",
+      "ru-RU": "Поведение",
+      "zh-CN": "行为",
+      "ko-KR": "동작",
+      "ja-JP": "動作",
+      "hi-IN": "व्यवहार",
+      "de-DE": "Verhalten",
+      "es-ES": "Comportamiento",
+      "fr-FR": "Comportement",
+      "el-GR": "Συμπεριφορά",
+      "pt-PT": "Comportamento",
+      "ar-SA": "السلوك"
+    },
+    "Posizione": {
+      "en-GB": "Position",
+      "it-IT": "Posizione",
+      "ru-RU": "Позиция",
+      "zh-CN": "位置",
+      "ko-KR": "위치",
+      "ja-JP": "位置",
+      "hi-IN": "स्थिति",
+      "de-DE": "Position",
+      "es-ES": "Posición",
+      "fr-FR": "Position",
+      "el-GR": "Θέση",
+      "pt-PT": "Posição",
+      "ar-SA": "الموضع"
+    },
+    "Sistema": {
+      "en-GB": "System",
+      "it-IT": "Sistema",
+      "ru-RU": "Система",
+      "zh-CN": "系统",
+      "ko-KR": "시스템",
+      "ja-JP": "システム",
+      "hi-IN": "सिस्टम",
+      "de-DE": "System",
+      "es-ES": "Sistema",
+      "fr-FR": "Système",
+      "el-GR": "Σύστημα",
+      "pt-PT": "Sistema",
+      "ar-SA": "النظام"
+    },
+    "Aggiornamento": {
+      "en-GB": "Update",
+      "it-IT": "Aggiornamento",
+      "ru-RU": "Обновление",
+      "zh-CN": "更新",
+      "ko-KR": "업데이트",
+      "ja-JP": "更新",
+      "hi-IN": "अपडेट",
+      "de-DE": "Update",
+      "es-ES": "Actualización",
+      "fr-FR": "Mise à jour",
+      "el-GR": "Ενημέρωση",
+      "pt-PT": "Atualização",
+      "ar-SA": "التحديث"
+    },
+    "Tema": {
+      "en-GB": "Theme",
+      "it-IT": "Tema",
+      "ru-RU": "Тема",
+      "zh-CN": "主题",
+      "ko-KR": "테마",
+      "ja-JP": "テーマ",
+      "hi-IN": "थीम",
+      "de-DE": "Design",
+      "es-ES": "Tema",
+      "fr-FR": "Thème",
+      "el-GR": "Θέμα",
+      "pt-PT": "Tema",
+      "ar-SA": "المظهر"
+    },
+    "Layout": {
+      "en-GB": "Layout",
+      "it-IT": "Layout",
+      "ru-RU": "Макет",
+      "zh-CN": "布局",
+      "ko-KR": "레이아웃",
+      "ja-JP": "レイアウト",
+      "hi-IN": "लेआउट",
+      "de-DE": "Layout",
+      "es-ES": "Diseño",
+      "fr-FR": "Disposition",
+      "el-GR": "Διάταξη",
+      "pt-PT": "Esquema",
+      "ar-SA": "التخطيط"
+    },
+    "Materiale": {
+      "en-GB": "Material",
+      "it-IT": "Materiale",
+      "ru-RU": "Материал",
+      "zh-CN": "材质",
+      "ko-KR": "소재",
+      "ja-JP": "素材",
+      "hi-IN": "सामग्री",
+      "de-DE": "Material",
+      "es-ES": "Material",
+      "fr-FR": "Matériau",
+      "el-GR": "Υλικό",
+      "pt-PT": "Material",
+      "ar-SA": "المادة"
+    },
+    "Chiudi": {
+      "en-GB": "Close",
+      "it-IT": "Chiudi",
+      "ru-RU": "Закрыть",
+      "zh-CN": "关闭",
+      "ko-KR": "닫기",
+      "ja-JP": "閉じる",
+      "hi-IN": "बंद करें",
+      "de-DE": "Schließen",
+      "es-ES": "Cerrar",
+      "fr-FR": "Fermer",
+      "el-GR": "Κλείσιμο",
+      "pt-PT": "Fechar",
+      "ar-SA": "إغلاق"
+    },
+    "Salva": {
+      "en-GB": "Save",
+      "it-IT": "Salva",
+      "ru-RU": "Сохранить",
+      "zh-CN": "保存",
+      "ko-KR": "저장",
+      "ja-JP": "保存",
+      "hi-IN": "सहेजें",
+      "de-DE": "Speichern",
+      "es-ES": "Guardar",
+      "fr-FR": "Enregistrer",
+      "el-GR": "Αποθήκευση",
+      "pt-PT": "Guardar",
+      "ar-SA": "حفظ"
+    },
+    "Annulla": {
+      "en-GB": "Cancel",
+      "it-IT": "Annulla",
+      "ru-RU": "Отмена",
+      "zh-CN": "取消",
+      "ko-KR": "취소",
+      "ja-JP": "キャンセル",
+      "hi-IN": "रद्द करें",
+      "de-DE": "Abbrechen",
+      "es-ES": "Cancelar",
+      "fr-FR": "Annuler",
+      "el-GR": "Άκυρο",
+      "pt-PT": "Cancelar",
+      "ar-SA": "إلغاء"
+    },
+    "Crea": {
+      "en-GB": "Create",
+      "it-IT": "Crea",
+      "ru-RU": "Создать",
+      "zh-CN": "创建",
+      "ko-KR": "만들기",
+      "ja-JP": "作成",
+      "hi-IN": "बनाएं",
+      "de-DE": "Erstellen",
+      "es-ES": "Crear",
+      "fr-FR": "Créer",
+      "el-GR": "Δημιουργία",
+      "pt-PT": "Criar",
+      "ar-SA": "إنشاء"
+    },
+    "Sempre in primo piano": {
+      "en-GB": "Always on top",
+      "it-IT": "Sempre in primo piano",
+      "ru-RU": "Поверх всех окон",
+      "zh-CN": "总在最前",
+      "ko-KR": "항상 위",
+      "ja-JP": "常に最前面",
+      "hi-IN": "हमेशा शीर्ष पर",
+      "de-DE": "Immer im Vordergrund",
+      "es-ES": "Siempre visible",
+      "fr-FR": "Toujours au premier plan",
+      "el-GR": "Πάντα στην κορυφή",
+      "pt-PT": "Sempre no topo",
+      "ar-SA": "دائمًا في المقدمة"
+    },
+    "Tieni sul desktop": {
+      "en-GB": "Keep on desktop",
+      "it-IT": "Tieni sul desktop",
+      "ru-RU": "Оставить на рабочем столе",
+      "zh-CN": "保持在桌面",
+      "ko-KR": "바탕 화면에 유지",
+      "ja-JP": "デスクトップに保持",
+      "hi-IN": "डेस्कटॉप पर रखें",
+      "de-DE": "Auf dem Desktop halten",
+      "es-ES": "Mantener en el escritorio",
+      "fr-FR": "Garder sur le bureau",
+      "el-GR": "Διατήρηση στην επιφάνεια εργασίας",
+      "pt-PT": "Manter no ambiente de trabalho",
+      "ar-SA": "الإبقاء على سطح المكتب"
+    },
+    "Blocca posizione": {
+      "en-GB": "Lock position",
+      "it-IT": "Blocca posizione",
+      "ru-RU": "Заблокировать позицию",
+      "zh-CN": "锁定位置",
+      "ko-KR": "위치 잠금",
+      "ja-JP": "位置を固定",
+      "hi-IN": "स्थिति लॉक करें",
+      "de-DE": "Position sperren",
+      "es-ES": "Bloquear posición",
+      "fr-FR": "Verrouiller la position",
+      "el-GR": "Κλείδωμα θέσης",
+      "pt-PT": "Bloquear posição",
+      "ar-SA": "قفل الموضع"
+    },
+    "Clic attraverso": {
+      "en-GB": "Click-through",
+      "it-IT": "Clic attraverso",
+      "ru-RU": "Пропускать клики",
+      "zh-CN": "点击穿透",
+      "ko-KR": "클릭 통과",
+      "ja-JP": "クリックを透過",
+      "hi-IN": "क्लिक-थ्रू",
+      "de-DE": "Klicks durchlassen",
+      "es-ES": "Clic transparente",
+      "fr-FR": "Clic à travers",
+      "el-GR": "Διέλευση κλικ",
+      "pt-PT": "Clique através",
+      "ar-SA": "تمرير النقرات"
+    },
+    "Nuovo widget": {
+      "en-GB": "New widget",
+      "it-IT": "Nuovo widget",
+      "ru-RU": "Новый виджет",
+      "zh-CN": "新建小部件",
+      "ko-KR": "새 위젯",
+      "ja-JP": "新しいウィジェット",
+      "hi-IN": "नया विजेट",
+      "de-DE": "Neues Widget",
+      "es-ES": "Nuevo widget",
+      "fr-FR": "Nouveau widget",
+      "el-GR": "Νέο widget",
+      "pt-PT": "Novo widget",
+      "ar-SA": "أداة جديدة"
+    },
+    "Esci": {
+      "en-GB": "Exit",
+      "it-IT": "Esci",
+      "ru-RU": "Выход",
+      "zh-CN": "退出",
+      "ko-KR": "종료",
+      "ja-JP": "終了",
+      "hi-IN": "बाहर निकलें",
+      "de-DE": "Beenden",
+      "es-ES": "Salir",
+      "fr-FR": "Quitter",
+      "el-GR": "Έξοδος",
+      "pt-PT": "Sair",
+      "ar-SA": "خروج"
+    },
+    "Riavvia": {
+      "en-GB": "Restart",
+      "it-IT": "Riavvia",
+      "ru-RU": "Перезапустить",
+      "zh-CN": "重启",
+      "ko-KR": "다시 시작",
+      "ja-JP": "再起動",
+      "hi-IN": "पुनः आरंभ करें",
+      "de-DE": "Neu starten",
+      "es-ES": "Reiniciar",
+      "fr-FR": "Redémarrer",
+      "el-GR": "Επανεκκίνηση",
+      "pt-PT": "Reiniciar",
+      "ar-SA": "إعادة التشغيل"
+    },
+    "Dettagli": {
+      "en-GB": "Details",
+      "it-IT": "Dettagli",
+      "ru-RU": "Детали",
+      "zh-CN": "详情",
+      "ko-KR": "세부 정보",
+      "ja-JP": "詳細",
+      "hi-IN": "विवरण",
+      "de-DE": "Details",
+      "es-ES": "Detalles",
+      "fr-FR": "Détails",
+      "el-GR": "Λεπτομέρειες",
+      "pt-PT": "Detalhes",
+      "ar-SA": "التفاصيل"
+    },
+    "Core": {
+      "en-GB": "Core",
+      "it-IT": "Core",
+      "ru-RU": "Ядро",
+      "zh-CN": "核心",
+      "ko-KR": "코어",
+      "ja-JP": "コア",
+      "hi-IN": "कोर",
+      "de-DE": "Kern",
+      "es-ES": "Núcleo",
+      "fr-FR": "Cœur",
+      "el-GR": "Πυρήνας",
+      "pt-PT": "Núcleo",
+      "ar-SA": "نواة"
+    },
+    "Frequenza": {
+      "en-GB": "Frequency",
+      "it-IT": "Frequenza",
+      "ru-RU": "Частота",
+      "zh-CN": "频率",
+      "ko-KR": "주파수",
+      "ja-JP": "周波数",
+      "hi-IN": "आवृत्ति",
+      "de-DE": "Frequenz",
+      "es-ES": "Frecuencia",
+      "fr-FR": "Fréquence",
+      "el-GR": "Συχνότητα",
+      "pt-PT": "Frequência",
+      "ar-SA": "التردد"
+    },
+    "Memoria": {
+      "en-GB": "Memory",
+      "it-IT": "Memoria",
+      "ru-RU": "Память",
+      "zh-CN": "内存",
+      "ko-KR": "메모리",
+      "ja-JP": "メモリ",
+      "hi-IN": "मेमोरी",
+      "de-DE": "Speicher",
+      "es-ES": "Memoria",
+      "fr-FR": "Mémoire",
+      "el-GR": "Μνήμη",
+      "pt-PT": "Memória",
+      "ar-SA": "الذاكرة"
+    },
+    "Dischi": {
+      "en-GB": "Disks",
+      "it-IT": "Dischi",
+      "ru-RU": "Диски",
+      "zh-CN": "磁盘",
+      "ko-KR": "디스크",
+      "ja-JP": "ディスク",
+      "hi-IN": "डिस्क",
+      "de-DE": "Datenträger",
+      "es-ES": "Discos",
+      "fr-FR": "Disques",
+      "el-GR": "Δίσκοι",
+      "pt-PT": "Discos",
+      "ar-SA": "الأقراص"
+    },
+    "Adattatore": {
+      "en-GB": "Adapter",
+      "it-IT": "Adattatore",
+      "ru-RU": "Адаптер",
+      "zh-CN": "适配器",
+      "ko-KR": "어댑터",
+      "ja-JP": "アダプター",
+      "hi-IN": "एडाप्टर",
+      "de-DE": "Adapter",
+      "es-ES": "Adaptador",
+      "fr-FR": "Adaptateur",
+      "el-GR": "Προσαρμογέας",
+      "pt-PT": "Adaptador",
+      "ar-SA": "المحول"
+    },
+    "Link": {
+      "en-GB": "Link",
+      "it-IT": "Link",
+      "ru-RU": "Канал",
+      "zh-CN": "链路",
+      "ko-KR": "링크",
+      "ja-JP": "リンク",
+      "hi-IN": "लिंक",
+      "de-DE": "Link",
+      "es-ES": "Enlace",
+      "fr-FR": "Liaison",
+      "el-GR": "Ζεύξη",
+      "pt-PT": "Ligação",
+      "ar-SA": "الرابط"
+    },
+    "Contenuto": {
+      "en-GB": "Content",
+      "it-IT": "Contenuto",
+      "ru-RU": "Содержимое",
+      "zh-CN": "内容",
+      "ko-KR": "콘텐츠",
+      "ja-JP": "内容",
+      "hi-IN": "सामग्री",
+      "de-DE": "Inhalt",
+      "es-ES": "Contenido",
+      "fr-FR": "Contenu",
+      "el-GR": "Περιεχόμενο",
+      "pt-PT": "Conteúdo",
+      "ar-SA": "المحتوى"
+    },
+    "Aspetto": {
+      "en-GB": "Appearance",
+      "it-IT": "Aspetto",
+      "ru-RU": "Внешний вид",
+      "zh-CN": "外观",
+      "ko-KR": "모양",
+      "ja-JP": "外観",
+      "hi-IN": "रूप",
+      "de-DE": "Darstellung",
+      "es-ES": "Apariencia",
+      "fr-FR": "Apparence",
+      "el-GR": "Εμφάνιση",
+      "pt-PT": "Aparência",
+      "ar-SA": "المظهر"
+    },
+    "Colori dei misuratori": {
+      "en-GB": "Meter colors",
+      "it-IT": "Colori dei misuratori",
+      "ru-RU": "Цвета индикаторов",
+      "zh-CN": "仪表颜色",
+      "ko-KR": "측정기 색상",
+      "ja-JP": "メーターの色",
+      "hi-IN": "मीटर रंग",
+      "de-DE": "Messfarbe",
+      "es-ES": "Colores de medidores",
+      "fr-FR": "Couleurs des jauges",
+      "el-GR": "Χρώματα μετρητών",
+      "pt-PT": "Cores dos medidores",
+      "ar-SA": "ألوان المؤشرات"
+    },
+    "Totale": {
+      "en-GB": "Total",
+      "it-IT": "Totale",
+      "ru-RU": "Всего",
+      "zh-CN": "总计",
+      "ko-KR": "합계",
+      "ja-JP": "合計",
+      "hi-IN": "कुल",
+      "de-DE": "Gesamt",
+      "es-ES": "Total",
+      "fr-FR": "Total",
+      "el-GR": "Σύνολο",
+      "pt-PT": "Total",
+      "ar-SA": "الإجمالي"
+    },
+    "Engine": {
+      "en-GB": "Engine",
+      "it-IT": "Engine",
+      "ru-RU": "Движок",
+      "zh-CN": "引擎",
+      "ko-KR": "엔진",
+      "ja-JP": "エンジン",
+      "hi-IN": "इंजन",
+      "de-DE": "Engine",
+      "es-ES": "Motor",
+      "fr-FR": "Moteur",
+      "el-GR": "Μηχανή",
+      "pt-PT": "Motor",
+      "ar-SA": "المحرك"
+    },
+    "Crea un nuovo pannello: puoi averne quanti vuoi, ognuno con posizione, dimensioni e contenuto propri.": {
+      "en-GB": "Create a new panel: add as many as you want, each with its own position, size and content.",
+      "it-IT": "Crea un nuovo pannello: puoi averne quanti vuoi, ognuno con posizione, dimensioni e contenuto propri."
+    },
+    "Scegli il widget da creare": {
+      "en-GB": "Choose the widget to create",
+      "it-IT": "Scegli il widget da creare"
+    },
+    "CPU, GPU, RAM, disco e rete in un unico pannello.": {
+      "en-GB": "CPU, GPU, RAM, disk and network in one panel.",
+      "it-IT": "CPU, GPU, RAM, disco e rete in un unico pannello."
+    },
+    "Utilizzo e frequenza della CPU.": {
+      "en-GB": "CPU usage and frequency.",
+      "it-IT": "Utilizzo e frequenza della CPU."
+    },
+    "Utilizzo, temperatura e VRAM della scheda video.": {
+      "en-GB": "GPU usage, temperature and VRAM.",
+      "it-IT": "Utilizzo, temperatura e VRAM della scheda video."
+    },
+    "Memoria utilizzata e frequenza.": {
+      "en-GB": "Used memory and frequency.",
+      "it-IT": "Memoria utilizzata e frequenza."
+    },
+    "Upload e download dell'adattatore attivo.": {
+      "en-GB": "Upload and download for the active adapter.",
+      "it-IT": "Upload e download dell'adattatore attivo."
+    },
+    "Due schede con i dati principali.": {
+      "en-GB": "Two cards with the main metrics.",
+      "it-IT": "Due schede con i dati principali."
+    },
+    "Budget rimasto, budget consumato e token totali di DeepSeek, ChatGPT e Claude (solo numeri).": {
+      "en-GB": "Remaining budget, spent budget and total tokens for DeepSeek, ChatGPT and Claude (numbers only).",
+      "it-IT": "Budget rimasto, budget consumato e token totali di DeepSeek, ChatGPT e Claude (solo numeri)."
+    },
+    "Saldo, spesa di oggi e del mese, token e cache hit per modello, con grafico giornaliero.": {
+      "en-GB": "Balance, today/month spend, tokens and cache hits per model, with a daily chart.",
+      "it-IT": "Saldo, spesa di oggi e del mese, token e cache hit per modello, con grafico giornaliero."
+    },
+    "Comportamento generale di HW Widget su questo PC.": {
+      "en-GB": "General HW Widget behavior on this PC.",
+      "it-IT": "Comportamento generale di HW Widget su questo PC."
+    },
+    "Resta sopra le altre finestre.": {
+      "en-GB": "Stays above other windows.",
+      "it-IT": "Resta sopra le altre finestre."
+    },
+    "Resta visibile anche quando premi Win+D.": {
+      "en-GB": "Stays visible when you press Win+D.",
+      "it-IT": "Resta visibile anche quando premi Win+D."
+    },
+    "Impedisce spostamento e ridimensionamento.": {
+      "en-GB": "Prevents moving and resizing.",
+      "it-IT": "Impedisce spostamento e ridimensionamento."
+    },
+    "Il widget non riceve più i clic (Ctrl+Alt+H per uscire).": {
+      "en-GB": "The widget no longer receives clicks (Ctrl+Alt+H to exit).",
+      "it-IT": "Il widget non riceve più i clic (Ctrl+Alt+H per uscire)."
+    },
+    "Soluzione se compare l'overlay FPS di NVIDIA.": {
+      "en-GB": "Use this if the NVIDIA FPS overlay appears.",
+      "it-IT": "Soluzione se compare l'overlay FPS di NVIDIA."
+    },
+    "Su quale schermo posizionarlo.": {
+      "en-GB": "Which screen to place it on.",
+      "it-IT": "Su quale schermo posizionarlo."
+    },
+    "Lingua dell'interfaccia.": {
+      "en-GB": "Interface language.",
+      "it-IT": "Lingua dell'interfaccia."
+    },
+    "Token di utilizzo": {
+      "en-GB": "Usage token",
+      "it-IT": "Token di utilizzo"
+    },
+    "Pannello + grafici": {
+      "en-GB": "Panel + graphs",
+      "it-IT": "Pannello + grafici"
+    },
+    "AI e chiavi API": {
+      "en-GB": "AI and API keys",
+      "it-IT": "AI e chiavi API"
+    },
+    "Questa sezione": {
+      "en-GB": "This section",
+      "it-IT": "Questa sezione"
+    },
+    "Chiavi": {
+      "en-GB": "Keys",
+      "it-IT": "Chiavi"
+    },
+    "Aggiornamenti": {
+      "en-GB": "Updates",
+      "it-IT": "Aggiornamenti"
+    },
+    "Avvio e accesso": {
+      "en-GB": "Startup and access",
+      "it-IT": "Avvio e accesso"
+    },
+    "Manutenzione": {
+      "en-GB": "Maintenance",
+      "it-IT": "Manutenzione"
+    },
+    "Informazioni": {
+      "en-GB": "Information",
+      "it-IT": "Informazioni"
+    },
+    "Controlla aggiornamenti": {
+      "en-GB": "Check for updates",
+      "it-IT": "Controlla aggiornamenti"
+    },
+    "Controlla all'avvio": {
+      "en-GB": "Check at startup",
+      "it-IT": "Controlla all'avvio"
+    },
+    "Salva chiavi": {
+      "en-GB": "Save keys",
+      "it-IT": "Salva chiavi"
+    },
+    "Rileggi ora": {
+      "en-GB": "Refresh now",
+      "it-IT": "Rileggi ora"
+    },
+    "Verifica token DeepSeek": {
+      "en-GB": "Verify DeepSeek token",
+      "it-IT": "Verifica token DeepSeek"
+    },
+    "Attivo": {
+      "en-GB": "Active",
+      "it-IT": "Attivo"
+    },
+    "Chiudi tutti": {
+      "en-GB": "Close all",
+      "it-IT": "Chiudi tutti"
+    },
+    "Cartella impostazioni": {
+      "en-GB": "Settings folder",
+      "it-IT": "Cartella impostazioni"
+    },
+    "Azioni": {
+      "en-GB": "Actions",
+      "it-IT": "Azioni"
+    },
+    "Composizione": {
+      "en-GB": "Composition",
+      "it-IT": "Composizione"
+    },
+    "Porta in primo piano": {
+      "en-GB": "Bring to front",
+      "it-IT": "Porta in primo piano"
+    },
+    "Adatta l'altezza al contenuto": {
+      "en-GB": "Fit height to content",
+      "it-IT": "Adatta l'altezza al contenuto"
+    },
+    "Nome del widget": {
+      "en-GB": "Widget name",
+      "it-IT": "Nome del widget"
+    },
+    "Scala generale": {
+      "en-GB": "Global scale",
+      "it-IT": "Scala generale"
+    },
+    "Dimensione testo": {
+      "en-GB": "Text size",
+      "it-IT": "Dimensione testo"
+    },
+    "Altezza elementi": {
+      "en-GB": "Row height",
+      "it-IT": "Altezza elementi"
+    },
+    "Larghezza finestra": {
+      "en-GB": "Window width",
+      "it-IT": "Larghezza finestra"
+    },
+    "Altezza finestra": {
+      "en-GB": "Window height",
+      "it-IT": "Altezza finestra"
+    },
+    "Opacità pannello": {
+      "en-GB": "Panel opacity",
+      "it-IT": "Opacità pannello"
+    },
+    "Stile": {
+      "en-GB": "Style",
+      "it-IT": "Stile"
+    },
+    "Durata": {
+      "en-GB": "Duration",
+      "it-IT": "Durata"
+    },
+    "Larghezza grafici": {
+      "en-GB": "Graph width",
+      "it-IT": "Larghezza grafici"
+    },
+    "Altezza grafici": {
+      "en-GB": "Graph height",
+      "it-IT": "Altezza grafici"
+    },
+    "Elementi visibili": {
+      "en-GB": "Visible elements",
+      "it-IT": "Elementi visibili"
+    },
+    "Sezione AI": {
+      "en-GB": "AI section",
+      "it-IT": "Sezione AI"
+    },
+    "Ordine degli elementi": {
+      "en-GB": "Element order",
+      "it-IT": "Ordine degli elementi"
+    },
+    "Righe compatte": {
+      "en-GB": "Compact rows",
+      "it-IT": "Righe compatte"
+    },
+    "Card per elemento": {
+      "en-GB": "Card per element",
+      "it-IT": "Card per elemento"
+    },
+    "Tessere": {
+      "en-GB": "Tiles",
+      "it-IT": "Tessere"
+    },
+    "Pannello (barre)": {
+      "en-GB": "Panel (bars)",
+      "it-IT": "Pannello (barre)"
+    },
+    "Area": {
+      "en-GB": "Area",
+      "it-IT": "Area"
+    },
+    "Linea": {
+      "en-GB": "Line",
+      "it-IT": "Linea"
+    },
+    "Barre": {
+      "en-GB": "Bars",
+      "it-IT": "Barre"
+    },
+    "Scalini": {
+      "en-GB": "Steps",
+      "it-IT": "Scalini"
+    },
+    "Come Windows": {
+      "en-GB": "Follow Windows",
+      "it-IT": "Come Windows"
+    },
+    "Scuro": {
+      "en-GB": "Dark",
+      "it-IT": "Scuro"
+    },
+    "Chiaro": {
+      "en-GB": "Light",
+      "it-IT": "Chiaro"
+    },
+    "Acrylic sfocato": {
+      "en-GB": "Blurred acrylic",
+      "it-IT": "Acrylic sfocato"
+    },
+    "Pannello pieno": {
+      "en-GB": "Solid panel",
+      "it-IT": "Pannello pieno"
+    },
+    "Blu": {
+      "en-GB": "Blue",
+      "it-IT": "Blu"
+    },
+    "Verde": {
+      "en-GB": "Green",
+      "it-IT": "Verde"
+    },
+    "Ambra": {
+      "en-GB": "Amber",
+      "it-IT": "Ambra"
+    },
+    "Rosso": {
+      "en-GB": "Red",
+      "it-IT": "Rosso"
+    },
+    "Viola": {
+      "en-GB": "Purple",
+      "it-IT": "Viola"
+    },
+    "Turchese": {
+      "en-GB": "Turquoise",
+      "it-IT": "Turchese"
+    },
+    "Rosa": {
+      "en-GB": "Pink",
+      "it-IT": "Rosa"
+    },
+    "Grigio": {
+      "en-GB": "Grey",
+      "it-IT": "Grigio"
+    },
+    "Avvio, tray, uscita": {
+      "en-GB": "Startup, tray, exit",
+      "it-IT": "Avvio, tray, uscita"
+    },
+    "Mostra / nascondi widget": {
+      "en-GB": "Show / hide widgets",
+      "it-IT": "Mostra / nascondi widget"
+    },
+    "Clic attraverso (HUD)": {
+      "en-GB": "Click-through (HUD)",
+      "it-IT": "Clic attraverso (HUD)"
+    },
+    "HUD: clic attraverso (Ctrl+Alt+H)": {
+      "en-GB": "HUD: click-through (Ctrl+Alt+H)",
+      "it-IT": "HUD: clic attraverso (Ctrl+Alt+H)"
+    },
+    "Avvia con Windows": {
+      "en-GB": "Start with Windows",
+      "it-IT": "Avvia con Windows"
+    },
+    "Hub di controllo…": {
+      "en-GB": "Control Hub…",
+      "it-IT": "Hub di controllo…"
+    },
+    "Chiudi questo widget": {
+      "en-GB": "Close this widget",
+      "it-IT": "Chiudi questo widget"
+    },
+    "Esci da HW Widget": {
+      "en-GB": "Exit HW Widget",
+      "it-IT": "Esci da HW Widget"
+    },
+    "Widget chiusi": {
+      "en-GB": "Closed widgets",
+      "it-IT": "Widget chiusi"
+    },
+    "Riapri": {
+      "en-GB": "Reopen",
+      "it-IT": "Riapri"
+    },
+    "Configurazione salvata: si riapre con posizione, dimensioni e layout originali.": {
+      "en-GB": "Saved configuration: reopens with the original position, size and layout.",
+      "it-IT": "Configurazione salvata: si riapre con posizione, dimensioni e layout originali."
+    },
+    "La configurazione resta salvata e si può riaprire da Impostazioni app.": {
+      "en-GB": "The configuration is kept and can be reopened from App settings.",
+      "it-IT": "La configurazione resta salvata e si può riaprire da Impostazioni app."
+    }
+  }
+}

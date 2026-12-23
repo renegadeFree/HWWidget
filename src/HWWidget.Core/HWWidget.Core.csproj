@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>HWWidget.Core</AssemblyName>
+    <RootNamespace>HWWidgetNext</RootNamespace>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <UpdateFeedUrl Condition="'$(UpdateFeedUrl)' == ''"></UpdateFeedUrl>
+    <UpdatePublicKeyPem Condition="'$(UpdatePublicKeyPem)' == ''"></UpdatePublicKeyPem>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\localization.json" LogicalName="HWWidgetNext.localization.json" />
+    <AssemblyMetadata Include="UpdateFeedUrl" Value="$(UpdateFeedUrl)" />
+    <AssemblyMetadata Include="UpdatePublicKeyPem" Value="$(UpdatePublicKeyPem)" />
+  </ItemGroup>
+</Project>

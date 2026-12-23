@@ -4,6 +4,15 @@ obj/
 dist/
 dist-sc/
 installer/
+dist-next/
+dist-setup/
+artifacts/
+*.user
+*.suo
+*.tmp
+*.pem
+*.pfx
+release-keys/
 
 # screenshot di verifica (teniamo solo quelle in docs/)
 /*.png
