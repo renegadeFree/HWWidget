@@ -813,7 +813,10 @@ export function createWidgetView(options = {}) {
 
     // ---- grafico giornaliero ----
     const chartCard = E('div', 'wv-ds-chart-card');
-    chartCard.hidden = true;
+    // Visibilità iniziale coerente con i dati già presenti: syncScale(true) misura anche
+    // questo grafico quando distribuisce lo spazio extra (allungando il widget).
+    const initDays = (((st.ai || {}).deep) || {}).days;
+    chartCard.hidden = !Array.isArray(initDays) || initDays.length === 0;
     const chead = E('div', 'wv-ds-chart-head');
     const ctitle = E('span', 'wv-ds-chart-title');
     ctitle.append(iconEl('ds', 'wv-ds-chart-ico'), E('span', '', S.consumption));
@@ -1635,6 +1638,10 @@ export function createWidgetView(options = {}) {
       const avail = root.clientHeight - 20; // padding verticale 10+10; il bordo è escluso da clientHeight
       // offsetHeight = altezza di layout, immune a eventuali transform di antenati (Hub).
       const natural = st.content.offsetHeight;
+      // Oltre ai grafici dei sensori, partecipa allo spazio extra anche il grafico
+      // giornaliero DeepSeek (quando visibile): il widget DeepSeek non ha altri grafici.
+      const dailyVisible = !!(st.daily && st.daily.card && !st.daily.card.hidden);
+      const chartCount = st.charts.length + (dailyVisible ? 1 : 0);
       if (avail > 0 && natural > avail + 0.5) {
         // Non ci sta: si cerca la scala PIÙ GRANDE che entra (come Rebuild classico).
         // La scala non è esattamente proporzionale (spazi e righe seguono il fattore):
@@ -1656,10 +1663,10 @@ export function createWidgetView(options = {}) {
         }
         fit = bestFit;
         setScaleVars(fit, innerW, 0);
-      } else if (avail > 0 && st.charts.length > 0 && avail - natural > 0.5) {
+      } else if (avail > 0 && chartCount > 0 && avail - natural > 0.5) {
         // Avanza spazio: lo prendono i grafici, in parti uguali (extraGraph del classico).
         // Così allargando/allungando la finestra il contenuto riempie tutto lo spazio.
-        const n = st.charts.length;
+        const n = chartCount;
         extra = (avail - natural) / n;
         for (let i = 0; i < 3; i++) {
           setScaleVars(1, innerW, extra);
@@ -1811,7 +1818,14 @@ export function createWidgetView(options = {}) {
 
   function setAi(next) {
     st.ai = next && typeof next === 'object' ? next : {};
-    if (st.root) updateAll();
+    if (!st.root) return;
+    updateAll();
+    if (!st.preview) {
+      // Il grafico giornaliero DeepSeek compare/scompare con i dati: ricalcola lo spazio
+      // extra (e la scala) e ridisegna sul nuovo formato.
+      syncScale(true);
+      updateAll();
+    }
   }
 
   function setLanguage(lang) {

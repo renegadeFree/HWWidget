@@ -28,6 +28,8 @@ fn any_hud(state: &AppState) -> bool {
 }
 
 pub fn set_hud(app: &AppHandle, state: &AppState, enabled: bool) -> bool {
+    // Un menu HUD aperto va chiuso e il clic attraverso ripristinato prima di cambiare stato.
+    crate::hud_menu::close_menu(app, state);
     let list = state.widgets.lock().map(|w| w.clone()).unwrap_or_default();
     for mut cfg in list {
         if cfg.closed || cfg.click_through == enabled {
@@ -43,11 +45,13 @@ pub fn set_hud(app: &AppHandle, state: &AppState, enabled: bool) -> bool {
     state.hud_active.store(any, Ordering::SeqCst);
     let _ = app.emit("hud-changed", any);
     emit_all(app, state);
+    crate::hud_menu::sync_widgets(app, state);
     any
 }
 
 /// ToggleHudAll classico: inverte il clic attraverso di ogni widget aperto.
 pub fn toggle(app: &AppHandle, state: &AppState) -> bool {
+    crate::hud_menu::close_menu(app, state);
     let list = state.widgets.lock().map(|w| w.clone()).unwrap_or_default();
     for mut cfg in list {
         if cfg.closed {
@@ -63,5 +67,6 @@ pub fn toggle(app: &AppHandle, state: &AppState) -> bool {
     state.hud_active.store(any, Ordering::SeqCst);
     let _ = app.emit("hud-changed", any);
     emit_all(app, state);
+    crate::hud_menu::sync_widgets(app, state);
     any
 }

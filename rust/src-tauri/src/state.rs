@@ -31,6 +31,8 @@ pub struct AppState {
     pub backdrop_applied: Arc<Mutex<HashMap<String, bool>>>,
     /// Widget con un salvataggio differito in attesa (throttle di `Moved`/`Resized`).
     pub save_pending: Arc<Mutex<HashSet<String>>>,
+    /// Widget il cui menu contestuale HUD è aperto (clic attraverso sospeso).
+    pub hud_menu: Arc<Mutex<Option<String>>>,
     pub update: Arc<Mutex<crate::update::UpdateStatus>>,
     pub update_busy: Arc<AtomicBool>,
 }
@@ -130,6 +132,7 @@ impl AppState {
             save_throttle: Arc::new(Mutex::new(HashMap::new())),
             backdrop_applied: Arc::new(Mutex::new(HashMap::new())),
             save_pending: Arc::new(Mutex::new(HashSet::new())),
+            hud_menu: Arc::new(Mutex::new(None)),
             update: Arc::new(Mutex::new(crate::update::UpdateStatus {
                 current_version: crate::paths::APP_VERSION.into(),
                 state: "idle".into(),

@@ -39,6 +39,7 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 | `refresh_ai` | — | `null` | avvia lettura in background; evento `ai-updated` |
 | `toggle_hud` | — | `bool` | inverte `clickThrough` di tutti i widget aperti (`ToggleHudAll`); ritorna «almeno un widget in HUD» |
 | `set_hud` | `{ enabled }` | `bool` | imposta `clickThrough = enabled` su tutti i widget aperti; ritorna «almeno un widget in HUD» |
+| `hud_menu_closed` | `{ id }` | `null` | la WebView ha chiuso il menu aperto in HUD: ripristina il clic attraverso del widget (se `clickThrough` è ancora attivo) |
 | `check_update` | — | `UpdateStatus` | avvia il controllo aggiornamenti in background (thread); se `autoUpdate` è attivo prosegue con download, verifica firma e riavvio; eventi `update-status` |
 | `install_update` | — | `UpdateStatus` | scarica, verifica (SHA-256 + ECDSA P-256) e installa l'aggiornamento disponibile, poi riavvia |
 | `open_external` | `{ url }` | `null` | solo `https://platform.deepseek.com/` |
@@ -59,6 +60,8 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 | `fit-request` | `null` | solo alla finestra `widget-<id>` |
 | `backdrop-applied` | `{ id, applied }` | tutti (widget filtra per id) |
 | `hud-changed` | `boolean` | tutti; riepilogo «almeno un widget in HUD» (i widget usano `config.clickThrough` da `widget-config`) |
+| `hud-menu-open` | `{ x, y }` | solo al widget: l'hook globale (`WH_MOUSE_LL`) ha rilevato il tasto destro su un widget in clic attraverso visibile; il clic attraverso è già sospeso, la WebView apre il menu contestuale alle coordinate client logiche `x,y` |
+| `hud-menu-close` | `null` | solo al widget: chiudi il menu aperto in HUD (il backend ha già ripristinato il clic attraverso) |
 | `update-status` | `UpdateStatus` | tutti (l'Hub aggiorna la sezione Aggiornamenti) |
 
 ## 4. Forme dati
@@ -85,6 +88,8 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 `legacyKeysAvailable` è `true` se in `%APPDATA%\HWWidget` esiste un `keys.dat` (o `.bak`) leggibile con chiavi importabili; l'Hub mostra il riquadro «Importa dalla versione classica».
 `UpdateStatus` = `{ state: "idle"|"checking"|"available"|"downloading"|"up_to_date"|"error", currentVersion, latestVersion, notes, publishedAt, error, progress, auto }`.
 `WidgetBootstrap` = `{ config, snapshot, history, ai, language, hudActive, backdropApplied }`. `hudActive` nel Bootstrap dell'Hub è il riepilogo; lo stato HUD effettivo di ogni widget è `config.clickThrough` (come `WidgetConfig.ClickThrough` classico).
+
+**HUD e menu contestuale**: con `config.clickThrough=true` il widget resta trasparente al mouse (clic sinistro e hover passano attraverso). Il tasto destro sopra un widget in clic attraverso **visibile** (non coperto) viene intercettato dall'hook globale di `hud_menu.rs`: il tasto destro è soppresso per la finestra sottostante, il clic attraverso del solo widget è sospeso (senza modificare `config.clickThrough`) e il widget riceve `hud-menu-open` con le coordinate client; alla chiusura del menu (azione scelta, clic fuori, `hud_menu_closed`, cambio HUD o chiusura) il clic attraverso viene ripristinato. La zona del menu è quella del widget: un clic fuori dal rettangolo del widget chiude il menu e passa alla finestra sottostante.
 
 ### WidgetConfig (schema 2, camelCase)
 Campi: `schema`, `id`, `name`, `hasPosition`, `monitor`, `offsetX`, `offsetY`, `width`, `height`, `showNetwork`, `showCpu`, `showGpu`, `showRam`, `showDisk`, `showAi`, `showDeepSeek`, `showSecondary`, `showTitle`, `aiProviders`, `aiBudgets`, `order`, `layout` (`rows|cards|tiles|panel|panelgraph`), `graphStyle` (`area|line|bars|step`), `theme` (`system|dark|light`), `backdrop` (`blur|mica|micaalt|acrylic|none`), `panelOpacity`, `textScale`, `rowScale`, `uiScale`, `colors`, `graphWidthScale`, `graphHeightScale`, `graphSeconds`, `intervalSeconds`, `topmost`, `keepOnDesktop`, `locked`, `clickThrough`, `closed`, `softwareRender`.

@@ -2,7 +2,7 @@
 
 Riscrittura da zero di **HW Widget Next** in **Rust + Tauri 2**: widget di monitoraggio per Windows 11 con materiale Acrylic/Mica, grafici in tempo reale, cinque layout fedeli all'originale e un **nuovo Hub di controllo** — «Banco di misura» — interamente ridisegnato.
 
-- **Prodotto**: HW Widget Rs 2.3.0 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
+- **Prodotto**: HW Widget Rs 2.4.0 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
 - **Dati**: `%LOCALAPPDATA%\HWWidgetRs`, isolati dalla vecchia HWWidget (override `--data-dir`).
 - **Primo avvio**: se il profilo è nuovo e esiste `%APPDATA%\HWWidget`, vengono importati automaticamente i **widget** della HWWidget classica (stessi colori, layout, posizioni, scala; sbloccati); le chiavi classiche si importano una sola volta se il nuovo profilo non ha una chiave DeepSeek `sk-` valida (backup e preferenze esclusi).
 - **Segreti**: `%LOCALAPPDATA%\HWWidgetRs\secrets.dat` (magic `HWR1` + DPAPI CurrentUser + entropia applicativa). Nessun backup.
@@ -21,8 +21,8 @@ Riscrittura da zero di **HW Widget Next** in **Rust + Tauri 2**: widget di monit
 | Grafici | Area, Linea, Barre, Scalini; 30 s → 10 min; 0,5/1/2 s; auto-scala; gradiente |
 | Layout | Righe compatte, Card per elemento, Tessere, Pannello, Pannello + grafici |
 | Hub | «Banco di misura»: Plancia, editor Widget con palco 1:1, Aggiungi con miniature vive, Aspetto, AI & provider, Impostazioni |
-| Widget | drag, ridimensionamento dai bordi/angoli (fino a 10 px, cursore a freccia + lato/angolo acceso) o dalla maniglia, adatta altezza, posizione persistente (monitor + offset), angoli arrotondati nativi, menu contestuale con blocco posizione/dimensioni, sempre in primo piano, tieni sul desktop (Win+D), reimposta posizione; tema, materiali, colori, opacità, scala |
-| AI | DeepSeek saldo + uso/costi (token manuale), OpenAI/Anthropic costi mese/settimana, token dai log locali Codex/Claude, budget per provider; import delle chiavi dalla versione classica (automatico una volta + pulsante in Hub) |
+| Widget | drag, ridimensionamento dai bordi/angoli (fino a 10 px, cursore a freccia + lato/angolo acceso) o dalla maniglia, adatta altezza, posizione persistente (monitor + offset), angoli arrotondati nativi, menu contestuale con blocco posizione/dimensioni (anche in HUD/clic attraverso), sempre in primo piano, tieni sul desktop (Win+D), reimposta posizione; tema, materiali, colori, opacità, scala |
+| AI | DeepSeek saldo + uso/costi (token manuale; grafico «Consumo» adattivo come gli altri grafici), OpenAI/Anthropic costi mese/settimana, token dai log locali Codex/Claude, budget per provider; import delle chiavi dalla versione classica (automatico una volta + pulsante in Hub) |
 | Shell | tray, doppio clic Hub, hotkey HUD `Ctrl+Alt+H` (fallback `Ctrl+Shift+H`), avvio con Windows, click-through/HUD per widget, aggiornamenti automatici firmati |
 | Sicurezza | DPAPI, niente segreti in UI/log, HTTPS fisso, no redirect, risposte max 4 MB, timeout 20 s, aggiornamenti verificati (SHA-256 + ECDSA P-256), dal legacy si importano widget e (una volta / su richiesta) le chiavi API |
 
@@ -72,7 +72,7 @@ HWWidgetRs.exe --version
 - `--import-legacy` importa **solo i widget** da `%APPDATA%\HWWidget` (posizione, layout, colori, scala, grafici; sbloccati); non copia chiavi, backup o profili. `--force` sovrascrive. Le chiavi classiche sono gestite dalla migrazione una-tantum e dal pulsante nell'Hub (`import_legacy_secrets`).
 - `--data-dir` isola dati e istanza (utile per profili separati e test).
 - `--selftest` esegue controlli offline in una cartella temporanea rimossa al termine.
-- HUD/clic attraverso: lo stato vive in ogni widget (`clickThrough`), come nella versione classica. `Ctrl+Alt+H` (oppure `Ctrl+Shift+H`) inverte tutti i widget aperti; il tray imposta tutti; il menu contestuale del widget attiva/disattiva solo quel widget. In HUD i widget non ricevono clic, il tray resta accessibile.
+- HUD/clic attraverso: lo stato vive in ogni widget (`clickThrough`), come nella versione classica. `Ctrl+Alt+H` (oppure `Ctrl+Shift+H`) inverte tutti i widget aperti; il tray imposta tutti; il menu contestuale del widget toggla solo quel widget. In HUD i widget non ricevono clic (il tray resta accessibile), ma il **tasto destro apre comunque il menu del widget** se è visibile in quel punto: l'hook globale sospende il clic attraverso per il tempo del menu e lo ripristina alla chiusura (clic fuori incluso). Un clic sinistro normale continua ad attraversare il widget.
 
 ### Aggiornamenti automatici
 
@@ -113,7 +113,8 @@ rust/
       sensors/mod.rs          CPU, GPU (NVML), RAM (SMBIOS), disco, rete, storico
       ai/                     DeepSeek, OpenAI/Anthropic, log CLI, HTTP fail-closed
       windows.rs, native_win.rs (DWM/Acrylic legacy, stile finestra, monitor), hud.rs,
-      hotkey.rs, autostart.rs, clipboard.rs, ai_task.rs, update.rs (updater firmato), selftest.rs
+      hud_menu.rs (hook WH_MOUSE_LL: tasto destro -> menu in HUD), hotkey.rs, autostart.rs,
+      clipboard.rs, ai_task.rs, update.rs (updater firmato), selftest.rs
   ui/
     hub.html/.css/.js         nuovo Hub «Banco di misura»
     widget.html/.css/.js      finestra widget + menu contestuale
@@ -143,7 +144,9 @@ docs/REWRITE/                 piano, spec, design, contratto, architettura, veri
 - GPU solo NVIDIA via NVML; engine per-engine non esposti (lista vuota); il tasso disco somma i volumi (possibile doppio conteggio su partizioni dello stesso disco).
 - Aggiornamenti automatici inclusi e firmati (vedi sopra); nessun installer MSI: installazione per-utente con `scripts\install.ps1`. Localizzazione IT/EN per le nuove superfici (le altre 12 lingue storiche non sono tradotte in questa iterazione).
 - `keepOnDesktop`/Win+D è applicato (owner sul desktop shell): i widget restano visibili con Win+D. Posizione e dimensioni sono persistite come nella versione classica (monitor + offset relativo all'area di lavoro), quindi il ripristino multi-monitor funziona.
-- I widget usano `WS_EX_NOACTIVATE` (come la classica): il menu contestuale si usa col mouse, `Esc` e la tastiera non raggiungono la finestra del widget; l'Hub resta una finestra normale. Un click sulla WebView2 può far disegnare da Windows il sottile bordo accento (arancione su questo PC) lungo il perimetro arrotondato; in HUD non compare.
+- I widget usano `WS_EX_NOACTIVATE` (come la classica): il menu contestuale si usa col mouse (anche in HUD, via hook globale sul tasto destro), `Esc` e la tastiera non raggiungono la finestra del widget; l'Hub resta una finestra normale. Un click sulla WebView2 può far disegnare da Windows il sottile bordo accento (arancione su questo PC) lungo il perimetro arrotondato; in HUD non compare.
+- **Menu in HUD**: `hud_menu.rs` installa un hook `WH_MOUSE_LL`; intercetta il tasto destro solo sopra un widget con `clickThrough` visibile (controllo z-order: se coperto da un'altra finestra, il clic resta all'altra finestra), sopprime quel tasto destro per la finestra sotto, sospende il clic attraverso del solo widget per il tempo del menu (la config non cambia) e lo ripristina alla scelta, a un clic fuori o al cambio HUD. Nessun altro evento viene bloccato o registrato.
+- **DeepSeek**: il grafico giornaliero (`wv-ds-canvas`) partecipa a `--wv-extra` come i grafici dei sensori: con il solo widget DeepSeek lo spazio extra va a «Consumo» e il contenuto riempie l'altezza; allargando, il `fit` riduce la scala se il contenuto non entra.
 - La 2.2.0 andava installata una volta (la 2.1.0 non conteneva l'updater); dalla 2.2.0 in poi gli aggiornamenti automatici portano alla 2.3.0.
 
 Dettagli e verifiche: [00_PIANO.md](../docs/REWRITE/00_PIANO.md), [04_ARCHITETTURA.md](../docs/REWRITE/04_ARCHITETTURA.md), [06_VERIFICA.md](../docs/REWRITE/06_VERIFICA.md).

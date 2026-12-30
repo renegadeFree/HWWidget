@@ -963,7 +963,7 @@
 .wv-ds-canvas {
   display: block;
   width: 100%;
-  height: max(8px, calc(34 * var(--wv-u) * var(--wv-ghs) * 1px));
+  height: max(8px, calc(34 * var(--wv-u) * var(--wv-ghs) * 1px + var(--wv-extra, 0px)));
 }
 
 .wv-ds-hint {

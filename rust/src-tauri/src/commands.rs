@@ -217,6 +217,7 @@ pub async fn create_widget(
         *list = existing;
     }
     windows::create_or_show_widget(&app, &state, &cfg);
+    crate::hud_menu::sync_widgets(&app, &state);
     let _ = app.emit("widget-config", &cfg);
     emit_widgets(&app, &state);
     Ok(cfg)
@@ -230,6 +231,9 @@ pub async fn update_widget(app: AppHandle, state: State<'_, AppState>, config: W
     }
     let saved = store::save_widget(&state.paths, &config)?;
     state.update_widget_in_memory(saved.clone());
+    if !saved.click_through {
+        crate::hud_menu::menu_closed(&app, &state, &id);
+    }
     if saved.closed {
         // La finestra resta viva ma nascosta; il contenuto si aggiorna al prossimo show.
         if let Some(win) = app.get_webview_window(&windows::widget_label(&id)) {
@@ -238,6 +242,7 @@ pub async fn update_widget(app: AppHandle, state: State<'_, AppState>, config: W
     } else {
         windows::create_or_show_widget(&app, &state, &saved);
     }
+    crate::hud_menu::sync_widgets(&app, &state);
     let _ = app.emit("widget-config", &saved);
     emit_widgets(&app, &state);
     Ok(saved)
@@ -252,6 +257,7 @@ pub fn close_widget(app: AppHandle, state: State<'_, AppState>, id: String) -> R
     if let Some(win) = app.get_webview_window(&windows::widget_label(&id)) {
         let _ = win.hide();
     }
+    crate::hud_menu::menu_closed(&app, &state, &id);
     let _ = app.emit("widget-config", &saved);
     emit_widgets(&app, &state);
     Ok(())
@@ -264,6 +270,7 @@ pub async fn reopen_widget(app: AppHandle, state: State<'_, AppState>, id: Strin
     let saved = store::save_widget(&state.paths, &cfg)?;
     state.update_widget_in_memory(saved.clone());
     windows::create_or_show_widget(&app, &state, &saved);
+    crate::hud_menu::sync_widgets(&app, &state);
     let _ = app.emit("widget-config", &saved);
     emit_widgets(&app, &state);
     Ok(saved)
@@ -272,6 +279,8 @@ pub async fn reopen_widget(app: AppHandle, state: State<'_, AppState>, id: Strin
 #[tauri::command]
 pub async fn delete_widget(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
     windows::destroy_widget_window(&app, &id);
+    crate::hud_menu::menu_closed(&app, &state, &id);
+    crate::hud_menu::sync_widgets(&app, &state);
     store::delete_widget(&state.paths, &id)?;
     if let Ok(mut list) = state.widgets.lock() {
         list.retain(|w| w.id != id);
@@ -449,6 +458,12 @@ pub async fn verify_deepseek(api_key: String, usage_token: String) -> Result<Dee
     tauri::async_runtime::spawn_blocking(move || crate::ai::verify_deepseek(&api_key, &usage_token))
         .await
         .map_err(|e| format!("verifica non riuscita: {e}"))
+}
+
+/// La WebView ha chiuso il menu contestuale aperto in HUD: ripristina il clic attraverso.
+#[tauri::command]
+pub fn hud_menu_closed(app: AppHandle, state: State<'_, AppState>, id: String) {
+    crate::hud_menu::menu_closed(&app, &state, &id);
 }
 
 /// Importa su richiesta le chiavi dalla HWWidget classica (`keys.dat`), senza mai

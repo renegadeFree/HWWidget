@@ -63,6 +63,7 @@ const state = {
   ai: {},
   language: 'it',
   hudActive: false,      // HUD globale (hotkey/tray/set_hud)
+  hudMenu: false,        // menu contestuale aperto in HUD (clic attraverso sospeso)
   backdropApplied: true,
   reduceMotion: false,
   refreshing: false,
@@ -186,7 +187,11 @@ function applySurface() {
 }
 
 function applyHud() {
-  const hud = isHud();
+  const clickThrough = isHud();
+  // In HUD il widget è trasparente al mouse; il menu contestuale aperto col tasto destro
+  // (hook globale) sospende temporaneamente il clic attraverso per poterlo usare.
+  const menuInteractive = clickThrough && state.hudMenu;
+  const hud = clickThrough && !menuInteractive;
   document.documentElement.classList.toggle('hud', hud);
   document.documentElement.classList.toggle('reduce-motion', !!state.reduceMotion);
   const root = rootEl();
@@ -199,6 +204,7 @@ function applyHud() {
   }
   if (state.resize) state.resize.hidden = hud || !!(state.config && state.config.locked);
   if (hud) closeMenu(false);
+  else if (state.hudMenu && !clickThrough) state.hudMenu = false;
 }
 
 function applyWindowTheme() {
@@ -521,8 +527,9 @@ function onMenuKeyDown(e) {
 }
 
 function openMenu(x, y) {
-  if (isHud() || !document.body) return;
-  closeMenu(false);
+  // In HUD il menu si apre solo su richiesta dell'hook (state.hudMenu).
+  if ((isHud() && !state.hudMenu) || !document.body) return;
+  closeMenu(false, true);
   const menu = buildMenuEl(menuModel(), false);
   document.body.append(menu);
   state.menuEl = menu;
@@ -553,15 +560,24 @@ function openMenu(x, y) {
   // Nessun focus() programmatico: vedi openSub.
 }
 
-function closeMenu(restoreFocus) {
+function closeMenu(restoreFocus, keepHud) {
   clearTimeout(subCloseTimer);
   const menu = state.menuEl;
-  if (!menu) return;
-  state.menuEl = null;
-  if (menu.parentNode) menu.parentNode.removeChild(menu);
-  if (restoreFocus) {
-    const root = rootEl();
-    if (root) { try { root.focus({ preventScroll: true }); } catch { /* */ } }
+  const wasHudMenu = state.hudMenu && !keepHud;
+  if (menu) {
+    state.menuEl = null;
+    if (menu.parentNode) menu.parentNode.removeChild(menu);
+    if (restoreFocus) {
+      const root = rootEl();
+      if (root) { try { root.focus({ preventScroll: true }); } catch { /* */ } }
+    }
+  }
+  if (wasHudMenu) {
+    // Menu aperto in HUD: alla chiusura ripristina il clic attraverso (lato backend) e
+    // l'aspetto HUD (classe .hud, maniglia nascosta).
+    state.hudMenu = false;
+    invokeSafe('hud_menu_closed', { id: state.id });
+    applyHud();
   }
 }
 
@@ -887,9 +903,9 @@ function onContextMenu(e) {
     return;
   }
   e.preventDefault();
-  if (isHud()) return;
+  if (isHud() && !state.hudMenu) return;
   if (state.view && typeof state.view.closePopups === 'function') state.view.closePopups();
-  closeMenu(false);
+  if (!state.hudMenu) closeMenu(false);
   openMenu(e.clientX, e.clientY);
 }
 
@@ -978,6 +994,15 @@ async function setupEvents() {
     }
   });
   await on('preferences-changed', onPreferences);
+  // Menu contestuale in HUD: l'hook globale (tasto destro su widget in clic attraverso)
+  // sospende il clic attraverso, apre il menu e lo richiude/ripristina.
+  await on('hud-menu-open', (p) => {
+    if (!isHud()) return;
+    state.hudMenu = true;
+    applyHud();
+    openMenu(Number(p && p.x) || 0, Number(p && p.y) || 0);
+  });
+  await on('hud-menu-close', () => { closeMenu(false); });
   // Lo stato HUD vive in config.clickThrough: ogni widget riceve il proprio
   // `widget-config` quando la hotkey/tray cambiano il clic attraverso.
 }

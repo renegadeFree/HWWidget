@@ -1,5 +1,49 @@
 # Changelog — HW Widget Next
 
+## 2.4.0 — 30 dicembre 2026
+
+### Aggiunto
+
+- **Menu contestuale in HUD (clic attraverso)**: con «HUD (clic attraverso)» attivo il
+  tasto destro su un widget apre comunque il menu. Un hook globale `WH_MOUSE_LL`
+  (`hud_menu.rs`) rileva il tasto destro solo sopra un widget in clic attraverso
+  **visibile** in quel punto (controllo di z-order: se il widget è coperto da un'altra
+  finestra, il clic resta all'altra finestra), sopprime quel tasto destro per la
+  finestra sottostante, sospende temporaneamente il clic attraverso del solo widget
+  (la configurazione `clickThrough` non cambia), chiede alla WebView di aprire il menu
+  e ripristina tutto alla chiusura: voce scelta, clic fuori dal widget, cambio HUD o
+  chiusura del widget. Sono attive tutte le voci del menu (Porta in primo piano,
+  Adatta altezza, Blocca posizione e dimensioni, Layout, Grafica, Tema, Posizione, HUD,
+  Apri Hub, Chiudi widget). Nuovo comando `hud_menu_closed`, eventi `hud-menu-open` e
+  `hud-menu-close`.
+- **Grafico DeepSeek adattivo**: il grafico giornaliero «Consumo» (`wv-ds-canvas`)
+  partecipa allo spazio extra (`--wv-extra`) come i grafici dei sensori; il conteggio
+  dei grafici in `syncScale` include ora il grafico DeepSeek. Allungando o allargando
+  il widget il grafico cresce e il contenuto riempie la finestra; riducendolo, la scala
+  `fit` lo rimpicciolisce.
+
+### Corretto
+
+- **Widget DeepSeek non si adattava alle dimensioni personalizzate**: modificando
+  Larghezza/Altezza dal Hub (o ridimensionando) la finestra cambiava ma il contenuto
+  restava alla misura precedente (es. 316×700 → contenuto 438 px, ~285 px vuoti in
+  basso). Ora 316×700 → contenuto 678/678 px con grafico da 80 a 320 px; 500×800 →
+  778/778 px; 280×360 → `fit=0,899`. La visibilità iniziale del grafico è coerente con
+  i dati già presenti e `setAi` ricalcola scala/spazio extra quando il grafico compare
+  o scompare.
+- **Menu in HUD e clic attraverso**: prima, con HUD attivo, il tasto destro non
+  produceva nulla (il widget ignorava il mouse e la WebView non riceveva l'evento).
+
+### Verifiche
+
+- 61 test Rust + selftest 13/13.
+- Probe con lo stato reale (main 326×998 e w4 316×456, entrambi in clic attraverso):
+  tasto destro fisico su w4 e main → menu aperto; clic fisico su «Apri Hub» → azione
+  eseguita, menu chiuso, `WS_EX_TRANSPARENT` ripristinato; clic fuori → chiusura e
+  ripristino; ciclo HUD on/off dalla voce del menu verificato (config `clickThrough`
+  coerente); grafico DeepSeek adattato via IPC e dal Hub editor (316×650 → 628/628,
+  extra 190 px). Dettagli e screenshot in [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
+
 ## 2.3.0 — 30 dicembre 2026
 
 ### Aggiunto

@@ -7,6 +7,7 @@ mod clipboard;
 mod commands;
 mod hotkey;
 mod hud;
+mod hud_menu;
 mod model;
 mod native_win;
 mod paths;
@@ -193,6 +194,7 @@ fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
                     }
                 }
                 let _ = window.hide();
+                crate::hud_menu::menu_closed(&app, &state, &id);
             }
         }
         WindowEvent::Moved(pos) => {
@@ -320,6 +322,7 @@ fn main() {
                 eprintln!("HW Widget: {e}");
             }
             windows::show_all_widgets(&handle, &state_for_setup);
+            hud_menu::spawn(handle.clone(), state_for_setup.clone());
             build_tray(&handle)?;
             spawn_sensor_thread(handle.clone(), state_for_setup.clone());
             ai_task::spawn_scheduler(handle.clone(), state_for_setup.clone());
@@ -360,6 +363,7 @@ fn main() {
             commands::set_preferences,
             commands::save_secrets,
             commands::import_legacy_secrets,
+            commands::hud_menu_closed,
             commands::verify_deepseek,
             commands::clear_secrets,
             commands::refresh_ai,
