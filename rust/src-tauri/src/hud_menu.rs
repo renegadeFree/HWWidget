@@ -12,6 +12,8 @@ use tauri::{AppHandle, Emitter, EventTarget};
 
 /// Chiude il menu HUD aperto (se c'è), ripristina il clic attraverso e avvisa la WebView.
 pub fn close_menu(app: &AppHandle, state: &AppState) {
+    // Anche il sottomenu (finestra popup separata) va nascosto con il menu.
+    crate::submenu::hide(app);
     let id = state.hud_menu.lock().ok().and_then(|mut m| m.take());
     if let Some(id) = id {
         restore(app, state, &id);
@@ -352,6 +354,25 @@ mod hook {
         x >= r.left && x < r.right && y >= r.top && y < r.bottom
     }
 
+    /// Il punto è dentro il popup del sottomenu (finestra separata, fuori dal widget)?
+    fn submenu_contains(app: &AppHandle, x: i32, y: i32) -> bool {
+        let Some(win) = app.get_webview_window(crate::submenu::LABEL) else {
+            return false;
+        };
+        let Ok(hwnd) = win.hwnd() else {
+            return false;
+        };
+        let h = hwnd.0;
+        if unsafe { IsWindowVisible(h) } == 0 {
+            return false;
+        }
+        let mut r = Rect::default();
+        if unsafe { GetWindowRect(h, &mut r) } == 0 {
+            return false;
+        }
+        contains(&r, x, y)
+    }
+
     fn hit(app: &AppHandle, state: &AppState, x: i32, y: i32) -> Option<(String, Hwnd, Point)> {
         let list = state.widgets.lock().map(|w| w.clone()).unwrap_or_default();
         let mut cands: Vec<_> = list
@@ -386,7 +407,8 @@ mod hook {
             let inside = rect_of(app, &id)
                 .map(|(_, r)| contains(&r, evt.x, evt.y))
                 .unwrap_or(false);
-            if inside {
+            // Un clic sul popup del sottomenu non è "fuori dal menu": lo gestisce il popup.
+            if inside || submenu_contains(app, evt.x, evt.y) {
                 // Il clic dentro il widget (voce di menu o chiusura) lo gestisce la WebView.
                 return;
             }

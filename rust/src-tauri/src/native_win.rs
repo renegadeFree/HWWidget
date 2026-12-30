@@ -100,9 +100,16 @@ mod imp {
     const MONITOR_DEFAULTTONEAREST: u32 = 2;
     const MONITORINFOF_PRIMARY: u32 = 1;
     const GWL_EXSTYLE: i32 = -20;
+    const GWL_STYLE: i32 = -16;
     const GWLP_HWNDPARENT: i32 = -8;
     const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
     const WS_EX_NOACTIVATE: isize = 0x0800_0000;
+    /// Bit di cornice (didascalia + ridimensionamento + menu di sistema): una finestra che
+    /// li ha riceve da Windows il bordo accento (arancione su questo PC) quando il clic la
+    /// rende attiva. Il widget è senza cornice: questi bit vanno tolti per non far
+    /// comparire la barra attorno al widget.
+    const WS_FRAME_BITS: isize =
+        0x00C0_0000 | 0x0004_0000 | 0x0008_0000 | 0x0002_0000 | 0x0001_0000;
     fn dwm_set(hwnd: Hwnd, attr: u32, value: &i32) -> bool {
         unsafe {
             DwmSetWindowAttribute(
@@ -162,8 +169,9 @@ mod imp {
         let _ = dwm_set(hwnd, DWMWA_BORDER_COLOR, &no_border);
     }
 
-    /// Come la versione classica: il widget non prende mai il focus (niente bordo
-    /// accento di Windows quando è attivo) e non compare nella barra delle applicazioni.
+    /// Stile senza attivazione e senza cornice: il widget non compare nella barra delle
+    /// applicazioni e, non avendo i bit di cornice (`WS_CAPTION`/`WS_THICKFRAME`…),
+    /// Windows non disegna il bordo accento attorno quando viene cliccato.
     pub fn set_widget_styles(hwnd: Hwnd) {
         if hwnd.is_null() {
             return;
@@ -171,6 +179,8 @@ mod imp {
         unsafe {
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+            let st = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            SetWindowLongPtrW(hwnd, GWL_STYLE, st & !WS_FRAME_BITS);
         }
     }
 
@@ -418,8 +428,8 @@ mod imp {
 
 pub use imp::WorkArea;
 pub use imp::{
-    apply_material, area_for_device, area_for_window, primary_area, set_desktop_owner,
-    set_dwm_chrome, set_widget_styles,
+    apply_material, area_for_device, area_for_point, area_for_window, primary_area,
+    set_desktop_owner, set_dwm_chrome, set_widget_styles,
 };
 
 /// Risolve una posizione (monitor + offset relativo all'area di lavoro) in coordinate

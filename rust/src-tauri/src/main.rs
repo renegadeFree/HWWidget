@@ -16,6 +16,7 @@ mod selftest;
 mod sensors;
 mod state;
 mod store;
+mod submenu;
 mod update;
 mod windows;
 
@@ -372,6 +373,15 @@ fn main() {
             commands::open_external,
             commands::copy_text,
             commands::open_data_dir,
+            submenu::submenu_open,
+            submenu::submenu_state,
+            submenu::submenu_fit,
+            submenu::submenu_pick,
+            submenu::submenu_hover,
+            submenu::submenu_focus,
+            submenu::submenu_has_focus,
+            submenu::submenu_dismiss,
+            submenu::submenu_close,
         ])
         .run(tauri::generate_context!());
 

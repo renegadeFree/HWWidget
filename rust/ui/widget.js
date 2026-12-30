@@ -71,6 +71,10 @@ const state = {
   resize: null,
   edgeResize: false,
   menuEl: null,
+  submenuGroup: null,   // gruppo del menu il cui sottomenu è nel popup separato
+  submenuHover: false,  // il puntatore è dentro il popup del sottomenu
+  submenuFocused: false, // il popup del sottomenu ha il focus (mostrandosi lo prende)
+  submenuSeq: 0,        // numero di sequenza delle operazioni sul popup (open/close)
   unlisten: [],
   pendingSnapshot: null,
   raf: 0,
@@ -387,6 +391,14 @@ function buildMenuEl(items, isSub) {
 }
 
 let subCloseTimer = 0;
+let subBlurTimer = 0;
+
+// Ogni apertura/chiusura del popup riceve un numero crescente: il backend applica solo
+// l'operazione più recente (aperture e chiusure possono incrociarsi tra i due comandi).
+function nextSubmenuSeq() {
+  state.submenuSeq = (state.submenuSeq | 0) + 1;
+  return state.submenuSeq;
+}
 
 function triggerOf(group) {
   for (const child of group.children) {
@@ -402,12 +414,89 @@ function subOf(group) {
   return null;
 }
 
-function closeSub(group) {
+function closeSub(group, keepPopup) {
   if (!group) return;
   const sub = subOf(group);
   const btn = triggerOf(group);
   if (sub) sub.classList.remove('is-open');
   if (btn) btn.setAttribute('aria-expanded', 'false');
+  // Il sottomenu del gruppo attivo vive in una finestra popup separata: chiudila.
+  if (state.submenuGroup === group) {
+    state.submenuGroup = null;
+    state.submenuHover = false;
+    state.submenuFocused = false;
+    // `keepPopup`: si sta passando a un altro gruppo, il popup viene riusato subito da
+    // `submenu_open`; chiuderlo qui potrebbe riuscire dopo l'apertura e nasconderlo.
+    if (!keepPopup && invoke) invokeSafe('submenu_close', { seq: nextSubmenuSeq() });
+  }
+}
+
+// Voci del sottomenu del gruppo (senza separatori, nell'ordine del DOM) → payload popup.
+function submenuItemsOf(group) {
+  const sub = subOf(group);
+  const items = [];
+  if (!sub) return items;
+  for (const ch of sub.children) {
+    if (ch.classList && ch.classList.contains('wv-menu-sep')) {
+      items.push({ label: '', sep: true });
+      continue;
+    }
+    if (!ch.classList || !ch.classList.contains('wv-menu-item')) continue;
+    const lab = ch.querySelector('.wv-menu-label');
+    items.push({ label: lab ? lab.textContent : '', checked: ch.getAttribute('aria-checked') === 'true' });
+  }
+  return items;
+}
+
+// Ancoraggio in pixel fisici dello schermo: bordi del menu principale e riga del gruppo.
+async function submenuAnchor(menu, group) {
+  const btn = triggerOf(group);
+  const mr = menu.getBoundingClientRect();
+  const gr = (btn || group).getBoundingClientRect();
+  let ox = 0;
+  let oy = 0;
+  const scale = window.devicePixelRatio || 1;
+  const cur = currentWindow();
+  try {
+    if (cur && typeof cur.outerPosition === 'function') {
+      const p = await cur.outerPosition();
+      if (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))) {
+        ox = Number(p.x);
+        oy = Number(p.y);
+      }
+    }
+  } catch { /* posizione non disponibile: si usano le coordinate client */ }
+  return {
+    menuLeft: Math.round(ox + mr.left * scale),
+    menuRight: Math.round(ox + mr.right * scale),
+    groupTop: Math.round(oy + gr.top * scale),
+  };
+}
+
+function scheduleSubClose() {
+  clearTimeout(subCloseTimer);
+  subCloseTimer = setTimeout(() => {
+    if (state.submenuGroup && !state.submenuHover) closeSub(state.submenuGroup);
+  }, 300);
+}
+
+// Scelta di una voce nel popup: l'indice è tra le voci senza separatori; l'azione è la
+// stessa del modello di menu del widget (come un clic sulla voce nel menu).
+function onSubmenuPick(p) {
+  clearTimeout(subBlurTimer);
+  const group = state.submenuGroup;
+  const index = p && Number(p.index);
+  let action = null;
+  if (group && Number.isInteger(index)) {
+    const sub = subOf(group);
+    const items = sub ? [...sub.querySelectorAll('.wv-menu-item')] : [];
+    const btn = items[index];
+    if (btn && typeof btn._action === 'function') action = btn._action;
+  }
+  closeMenu(false);
+  if (action) {
+    try { action(); } catch (err) { console.error('[widget] menu', err); }
+  }
 }
 
 function positionSub(group, sub) {
@@ -429,22 +518,46 @@ function positionSub(group, sub) {
   sub.style.top = Math.round(top - br.top) + 'px';
 }
 
-function openSub(group, focusFirst) {
+async function openSub(group, focusFirst) {
   const sub = subOf(group);
   const btn = triggerOf(group);
   if (!sub || !btn) return;
   const parent = group.parentElement;
   if (parent) {
     for (const other of parent.children) {
-      if (other !== group && other.classList && other.classList.contains('wv-menu-group')) closeSub(other);
+      if (other !== group && other.classList && other.classList.contains('wv-menu-group')) closeSub(other, true);
     }
   }
-  sub.classList.add('is-open');
-  btn.setAttribute('aria-expanded', 'true');
-  positionSub(group, sub);
-  // Niente focus DOM: la finestra è WS_EX_NOACTIVATE e il focus la riattiverebbe
-  // (bordo accento arancione di Windows). Il menu si usa col mouse.
+  // Niente focus DOM: la finestra è WS_EX_NOACTIVATE e il menu si usa col mouse.
   void focusFirst;
+  const menu = state.menuEl;
+  const items = submenuItemsOf(group);
+  if (!menu || !invoke || !items.length) {
+    // Ripiego senza Tauri (nessuna finestra popup): sottomenu dentro il menu.
+    sub.classList.add('is-open');
+    btn.setAttribute('aria-expanded', 'true');
+    positionSub(group, sub);
+    return;
+  }
+  // Il sottomenu si apre in una finestra popup separata accanto al menu: dentro il
+  // widget (316–326 px) non c'è spazio e si sovrapporrebbe al menu principale.
+  btn.setAttribute('aria-expanded', 'true');
+  const seq = nextSubmenuSeq();
+  state.submenuGroup = group;
+  state.submenuHover = false;
+  state.submenuFocused = false;
+  const anchor = await submenuAnchor(menu, group);
+  if (state.submenuGroup !== group || state.menuEl !== menu) return;
+  try {
+    await invoke('submenu_open', { id: state.id, theme: resolvedTheme(), lang: state.language, items, anchor, seq });
+  } catch (err) {
+    console.error('[widget] submenu_open', err);
+    if (state.submenuGroup === group && state.menuEl === menu) {
+      state.submenuGroup = null;
+      sub.classList.add('is-open');
+      positionSub(group, sub);
+    }
+  }
 }
 
 function levelItems(menu) {
@@ -468,7 +581,7 @@ function onMenuClick(e) {
   if (group) {
     const sub = subOf(group);
     if (sub) {
-      if (sub.classList.contains('is-open')) closeSub(group);
+      if (state.submenuGroup === group || sub.classList.contains('is-open')) closeSub(group);
       else openSub(group, false);
       return;
     }
@@ -530,6 +643,9 @@ function openMenu(x, y) {
   // In HUD il menu si apre solo su richiesta dell'hook (state.hudMenu).
   if ((isHud() && !state.hudMenu) || !document.body) return;
   closeMenu(false, true);
+  state.submenuGroup = null;
+  state.submenuHover = false;
+  state.submenuFocused = false;
   const menu = buildMenuEl(menuModel(), false);
   document.body.append(menu);
   state.menuEl = menu;
@@ -542,9 +658,7 @@ function openMenu(x, y) {
     });
     group.addEventListener('mouseleave', () => {
       clearTimeout(subCloseTimer);
-      subCloseTimer = setTimeout(() => {
-        if (!group.contains(document.activeElement)) closeSub(group);
-      }, 180);
+      scheduleSubClose();
     });
   }
   const vw = window.innerWidth || document.documentElement.clientWidth || 1024;
@@ -562,6 +676,12 @@ function openMenu(x, y) {
 
 function closeMenu(restoreFocus, keepHud) {
   clearTimeout(subCloseTimer);
+  clearTimeout(subBlurTimer);
+  state.submenuGroup = null;
+  state.submenuHover = false;
+  state.submenuFocused = false;
+  // Il sottomenu è in una finestra popup separata: va nascosto con il menu.
+  if (invoke) invokeSafe('submenu_close', { seq: nextSubmenuSeq() });
   const menu = state.menuEl;
   const wasHudMenu = state.hudMenu && !keepHud;
   if (menu) {
@@ -713,8 +833,8 @@ function beginResize(e) {
 }
 
 // Ridimensionamento dai bordi/angoli della finestra (10 px), come la classica
-// (Root_MouseLeftButtonDown → EdgeAt/StartResize). I primi 4 px sono gestiti dalla
-// cornice nativa di Tauri (cursore di sistema + resize nativo), il resto dal JS;
+// (Root_MouseLeftButtonDown → EdgeAt/StartResize). La finestra non è ridimensionabile
+// a livello di sistema (nessuna cornice nativa Tauri): il resize è tutto qui, 0–10 px;
 // la maniglia in basso a destra resta un'alternativa. Quando il puntatore è sui
 // bordi, oltre al cursore a freccia si accende il lato/angolo (data-resize-edge).
 const EDGE_Z = 10;
@@ -1006,6 +1126,40 @@ async function setupEvents() {
     openMenu(Number(p && p.x) || 0, Number(p && p.y) || 0);
   }, true);
   await on('hud-menu-close', () => { closeMenu(false); }, true);
+  // Sottomenu in finestra popup separata: voce scelta, passaggio del puntatore, chiusura.
+  await on('submenu-pick', (p) => { onSubmenuPick(p); }, true);
+  await on('submenu-hover', (p) => {
+    state.submenuHover = !!(p && p.inside);
+    if (state.submenuHover) {
+      clearTimeout(subCloseTimer);
+      clearTimeout(subBlurTimer);
+    } else if (state.submenuGroup) {
+      scheduleSubClose();
+    }
+  }, true);
+  // Focus del popup: quando il popup si mostra lo prende (il widget va in blur) e il menu
+  // deve restare aperto; quando il focus esce dal popup senza tornare al widget (clic su
+  // desktop/altra finestra) si chiude, con un attimo di margine per un eventuale clic su
+  // una voce del menu principale (il focus torna al widget e lì lo gestisce il clic).
+  await on('submenu-focus', (p) => {
+    const focused = !!(p && p.focused);
+    state.submenuFocused = focused;
+    if (focused) {
+      clearTimeout(subBlurTimer);
+      clearTimeout(subCloseTimer);
+      return;
+    }
+    if (!state.menuEl || !state.submenuGroup) return;
+    if (document.hasFocus()) return;
+    clearTimeout(subBlurTimer);
+    subBlurTimer = setTimeout(() => {
+      if (!state.menuEl || !state.submenuGroup || state.submenuFocused) return;
+      if (document.hasFocus()) return;
+      closeMenu(false);
+    }, 140);
+  }, true);
+  // Esc nel popup: chiusura immediata di menu e sottomenu.
+  await on('submenu-dismiss', () => { if (state.menuEl) closeMenu(false); }, true);
   // Lo stato HUD vive in config.clickThrough: ogni widget riceve il proprio
   // `widget-config` quando la hotkey/tray cambiano il clic attraverso.
 }
@@ -1062,7 +1216,28 @@ async function boot() {
   document.addEventListener('pointerdown', onDocPointerDownCapture, true);
   document.addEventListener('keydown', onDocKeyDownCapture, true);
   window.addEventListener('resize', onWindowResize);
-  window.addEventListener('blur', () => closeMenu(false));
+  window.addEventListener('blur', () => {
+    if (state.menuEl && state.submenuGroup) {
+      // Il popup del sottomenu è un'altra finestra e, mostrandosi, prende il focus: il
+      // blur del widget non deve chiudere il menu. Si concede un attimo; se il popup non
+      // ha preso il focus (o il focus è andato altrove) si chiude.
+      clearTimeout(subBlurTimer);
+      subBlurTimer = setTimeout(async () => {
+        if (!state.menuEl) return;
+        if (state.submenuGroup && state.submenuFocused) return;
+        // Rete di sicurezza: il popup potrebbe aver preso il focus a livello di sistema
+        // senza che il suo documento lo abbia segnalato; si chiede al backend.
+        if (state.menuEl && state.submenuGroup) {
+          const hf = await invokeSafe('submenu_has_focus');
+          if (!state.menuEl) return;
+          if (hf === true) { state.submenuFocused = true; return; }
+        }
+        closeMenu(false);
+      }, 160);
+      return;
+    }
+    closeMenu(false);
+  });
   if (mqLight && mqLight.addEventListener) mqLight.addEventListener('change', onSystemThemeChange);
   window.addEventListener('beforeunload', () => {
     state.unlisten.forEach((fn) => { try { fn(); } catch { /* */ } });

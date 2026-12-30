@@ -1,5 +1,60 @@
 # Changelog — HW Widget Next
 
+## 2.6.0 — 30 dicembre 2026
+
+### Corretto
+
+- **Bordo arancione attorno al widget al clic**: il sottile bordo accento che Windows
+  disegnava attorno al widget cliccato (arancione `#F7630C` su questo PC) non compare più.
+  La finestra del widget non ha più i bit di cornice (`WS_CAPTION`, `WS_THICKFRAME`,
+  `WS_SYSMENU`, `WS_MINIMIZEBOX`, `WS_MAXIMIZEBOX`): `native_win::set_widget_styles` li
+  rimuove (`WS_FRAME_BITS`) lasciando stile `WS_VISIBLE|WS_CLIPSIBLINGS`,
+  `WS_EX_TOOLWINDOW|NOACTIVATE` e il chrome DWM (angoli arrotondati invariati). Il clic,
+  il focus sulla WebView2, il menu e il tasto destro funzionano come prima. Anche il popup
+  del sottomenu nasce senza cornice e non mostra il bordo.
+- **Sottomenu del menu contestuale**: Layout, Grafica, Tema e Posizione non si
+  sovrappongono più al menu principale. Si aprono in una finestra popup separata
+  (`widget-submenu`, `rust/ui/submenu.html` + `submenu.js`), trasparente, senza cornice e
+  sempre in primo piano, ancorata al bordo del menu: a destra se c'è spazio nell'area di
+  lavoro, altrimenti a sinistra, con clamp ai bordi; verticalmente allineata alla riga del
+  gruppo. Una sola finestra popup riusata; il widget resta proprietario delle azioni (il
+  popup invia l'indice scelto e il widget esegue la stessa azione del proprio modello di
+  menu). Il popup segnala focus/blur (`submenu_focus`, `submenu_has_focus`) così il blur
+  del widget dovuto al popup non chiude il menu; si chiude con la scelta, un clic fuori,
+  `Esc` quando ha il focus, o la chiusura del menu. Aperture e chiusure sono ordinate con
+  un numero di sequenza (`seq`). In HUD l'hook (`hud_menu.rs`) riconosce il rettangolo del
+  popup (`submenu_contains`): un clic al suo interno non viene trattato come «fuori dal
+  menu». Nuovi comandi Tauri: `submenu_open`, `submenu_state`, `submenu_fit`,
+  `submenu_pick`, `submenu_hover`, `submenu_focus`, `submenu_has_focus`,
+  `submenu_dismiss`, `submenu_close`; eventi `submenu-set`, `submenu-pick`,
+  `submenu-hover`, `submenu-focus`, `submenu-dismiss`.
+- **Resize dei widget sbloccati**: la finestra è ora sempre non ridimensionabile a livello
+  di sistema (`resizable(false)`) — necessaria per non avere i bit di cornice — quindi non
+  esiste più la cornice nativa Tauri `TAURI_DRAG_RESIZE_BORDERS` (che copriva i primi 4 px
+  e li rendeva una zona a resize nativo). Tutto il resize è in `widget.js`: bordo/angoli
+  0–10 px (cursore a freccia, lato/angolo acceso, `resize_widget` con `x`/`y` per i lati
+  sinistro/superiore) e maniglia in basso a destra; il drag del corpo resta. Verificato su
+  `w2` sbloccato: bordo destro a 2 px e 6 px, bordo sinistro, angolo, maniglia e drag.
+  Con `locked=true` nulla cambia.
+
+### Verifiche
+
+- 69 test Rust (6 nuovi su `place_submenu` — destra/sinistra/monitor a sinistra/clamp/
+  y-clamp — e sull'ordine `seq` di apertura/chiusura) + selftest 13/13; build 2.6.0:
+  `HWWidgetRs.exe` 5.303.296 byte, SHA-256 `72d627c1…`.
+- Copia del profilo reale (`%TEMP%\hw-260-probe`): dopo clic su `w4` nessun pixel
+  arancione sul bordo (colori del pannello) e stile `0x14000000`; menu → hover Layout →
+  popup `widget-submenu` 190×151 a `(-1251,464)` (destra del menu), in-finestra 0; hover
+  Grafica/Tema/Posizione aggiorna voci e posizione; clic su «Card per elemento» →
+  `layout=cards`, menu e popup chiusi; «Blocca posizione e dimensioni» → `locked=false`;
+  clic fuori, `Esc`, clic su voce del menu principale dal popup → ok; HUD: clic nel popup
+  → azione eseguita e clic attraverso ripristinato (`0x80c00b0`), clic fuori ed `Esc` →
+  chiusi e clic attraverso ripristinato; `w2` sbloccato: bordo destro 2 px 420→460, 6 px
+  460→490, bordo sinistro +25 con `x` −25, angolo 570×410, maniglia 520×390, drag corpo
+  +30; con `locked=true` resize/drag disabilitati.
+- <verifica reale 2.6.0 — da completare>
+- Dettagli in [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
+
 ## 2.5.2 — 30 dicembre 2026
 
 ### Corretto

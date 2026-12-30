@@ -130,7 +130,11 @@ pub fn create_or_show_widget(app: &AppHandle, state: &AppState, cfg: &WidgetConf
         .title(cfg.display_name())
         .inner_size(cfg.width, cfg.height)
         .min_inner_size(140.0, 70.0)
-        .resizable(!cfg.locked)
+        // Sempre non ridimensionabile a livello di sistema: la cornice nativa Tauri
+        // (`TAURI_DRAG_RESIZE_BORDERS`) verrebbe disegnata con i bit di frame che Windows
+        // usa per il bordo accento. Il resize dei widget sbloccati lo fa il bordo JS
+        // (0–10 px) e la maniglia, via `resize_widget`.
+        .resizable(false)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -236,7 +240,7 @@ pub fn apply_widget_window(app: &AppHandle, state: &AppState, cfg: &WidgetConfig
     }
     let _ = win.set_title(&cfg.display_name());
     let _ = win.set_always_on_top(cfg.topmost);
-    let _ = win.set_resizable(!cfg.locked);
+    let _ = win.set_resizable(false);
     set_widget_click_through(app, &cfg.id, cfg.click_through);
     if let (Ok(size), Ok(scale)) = (win.inner_size(), win.scale_factor()) {
         let target_w = (cfg.width * scale).round() as u32;
