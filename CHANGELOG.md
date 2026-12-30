@@ -1,5 +1,58 @@
 # Changelog — HW Widget Next
 
+## 2.1.0 — 30 dicembre 2026
+
+Riscrittura completa in **Rust + Tauri 2** (`rust/`), pubblicata come `HWWidgetRs.exe`.
+Sostituisce l'implementazione .NET 10 della 2.0.0, che resta nel repository
+(`src/`, `tests/`, `tools/`) solo come storico.
+
+### Aggiunto
+
+- Applicazione Rust + Tauri 2 con WebView2 locale: sensori CPU/GPU (NVML)/RAM (SMBIOS)/
+  disco/rete, modulo AI (DeepSeek, OpenAI/Anthropic, log CLI Codex/Claude, budget),
+  segreti `HWR1` + DPAPI, store atomico con backup, tray, hotkey globale, autostart,
+  single-instance, selftest offline.
+- Nuovo Hub «Banco di misura»: Plancia, editor Widget con palco 1:1, Aggiungi con miniature
+  vive, Aspetto, AI & provider, Impostazioni; tema chiaro/scuro, accento, scala, lingua IT/EN,
+  layout responsive 1120×760 e 900×620.
+- Renderer condiviso unico per finestra widget, palco dell'Hub, miniature e anteprime:
+  5 layout, 4 stili grafico (Area/Linea/Barre/Scalini), temi, popup dettagli, menu
+  contestuale, 8 colori + hex personalizzati.
+- `rust/build.ps1` (`check|test|build|selftest|all`), 48 test unitari Rust, selftest con
+  13 controlli, `dist\HWWidgetRs.exe` + `.sha256`.
+- Documentazione `docs/REWRITE/` (piano, specifica, design Hub, contratto, architettura,
+  sicurezza, verifica) e nuovo `rust/README.md`.
+
+### Correzione e allineamento alla versione classica
+
+- **Angoli e bordo**: chrome DWM (`DWMWA_WINDOW_CORNER_PREFERENCE=ROUND`,
+  `DWMWA_BORDER_COLOR=NONE`, tema chiaro/scuro) e Acrylic legacy con tint legato a
+  `PanelOpacity` (o Mica/MicaAlt/Acrylic DWM); stile `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`
+  come la classica, riapplicato dopo ogni modifica di Tauri. Niente spigoli quadrati dietro
+  gli angoli arrotondati e niente bordo accento di Windows sulla finestra attiva.
+- **Ridimensionamento**: lo spazio libero viene diviso tra i grafici (`--wv-extra`,
+  controparte di `_extraGraph`); se il contenuto non entra, la scala `fit` lo riduce.
+  360×500 con 3 righe → 3 grafici da 159 px, contenuto 478 px = spazio disponibile;
+  360×80 → scala 0.644 senza overflow.
+- **Colori e configurazione**: i colori personalizzati per elemento valgono solo per i
+  layout Pannello / Pannello + grafici (come `WidgetView.cs`); Righe, Card e Tessere usano
+  la palette del tema. Al primo avvio con profilo nuovo i widget della classica
+  (`%APPDATA%\HWWidget`) vengono importati automaticamente (soli widget: colori, layout,
+  posizione, scala; niente chiavi/backup/preferenze).
+- **Posizioni**: salvate come nella classica (`monitor` + `offsetX/offsetY` relativi all'area
+  di lavoro), con ripristino multi-monitor e clamp nell'area visibile.
+- **HUD**: stato per widget in `config.clickThrough`; `Ctrl+Alt+H` (fallback `Ctrl+Shift+H`)
+  inverte tutti i widget aperti (`ToggleHudAll`), il tray imposta tutti, il menu contestuale
+  toggla solo il widget corrente; in HUD i clic passano al desktop.
+
+### Note
+
+- WebView2 Runtime è prerequisito (presente su Windows 11); aggiornamenti automatici spenti
+  in questa build; binario non firmato Authenticode.
+- Limiti noti: `keepOnDesktop`/Win+D non applicato; widget `NOACTIVATE` → menu contestuale
+  col mouse (`Esc`/tastiera non raggiungono la finestra del widget); GPU solo NVIDIA;
+  il widget DeepSeek senza token resta con spazio vuoto sotto (come la classica).
+
 ## 2.0.0 — 24 dicembre 2026
 
 Riscrittura completa da zero come fork di HW Widget 1.2.4 (ramo `fork/hwwidget-next`).

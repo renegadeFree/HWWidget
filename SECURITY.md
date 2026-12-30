@@ -1,19 +1,31 @@
-# Sicurezza — HW Widget Next
+# Sicurezza — HW Widget Rs 2.1.0
 
-La politica e il modello di minaccia completi sono in
-[docs/SICUREZZA.md](docs/SICUREZZA.md).
+Modello di minaccia, controlli e rischi residui completi sono in
+[docs/REWRITE/05_SICUREZZA.md](docs/REWRITE/05_SICUREZZA.md).
 
 In breve:
 
-- nessuna raccolta automatica di cookie/token di sessione e nessun WebView2: il token
-  di utilizzo DeepSeek, se serve, si inserisce a mano ed è cifrato con DPAPI;
-- segreti solo in `%LOCALAPPDATA%\HWWidgetNext\secrets.dat`, senza backup né copie;
-- aggiornamenti automatici **spenti** salvo canale firmato ECDSA P-256 configurato in
-  build (manifest + SHA-256 + allowlist host + niente redirect automatici);
-- nessun dump di risposte/segreti in `%TEMP%`, nessun log di token;
-- .NET 10 LTS, zero pacchetti NuGet di terze parti, niente WMI;
-- installer per-utente `asInvoker`, atomico, con verifica del payload.
+- **WebView locale**: la UI (Hub e widget) carica solo asset incorporati in `rust/ui/` con
+  CSP `default-src 'self'`; nessuna risorsa remota, nessun webfont, nessuna rete dal
+  frontend. Tutte le chiamate HTTPS stanno nel backend Rust verso endpoint fissi.
+- **Segreti**: solo in `%LOCALAPPDATA%\HWWidgetRs\secrets.dat` (`HWR1` + DPAPI CurrentUser +
+  entropia applicativa), senza backup né copie in chiaro. Il frontend vede solo flag di
+  presenza; i campi vuoti mantengono il valore salvato.
+- **DeepSeek**: il saldo usa l'API key ufficiale; il token di utilizzo (API interne della
+  dashboard) si incolla a mano in **Hub → AI & provider**, viene verificato fail-closed e
+  salvato cifrato. Nessun cookie, nessun profilo WebView usato per l'autenticazione.
+- **Rete**: HTTPS verso host fissi, nessun redirect automatico, risposte max 4 MB, timeout
+  20 s, nessun header di autenticazione su host diversi, nessun dump di risposte o segreti.
+- **Dati locali**: `%LOCALAPPDATA%\HWWidgetRs`; scrittura atomica con backup `.bak` solo per
+  le impostazioni. Al primo avvio su profilo nuovo (o con `--import-legacy`) vengono letti i
+  soli `settings*.json` di `%APPDATA%\HWWidget`: chiavi (`keys.dat`), backup e profili non
+  vengono letti né copiati. Un profilo esistente non viene mai sovrascritto.
+- **Win32/FFI**: `native_win.rs` usa solo API di sistema (DWM, user32, monitor) per angoli,
+  materiali e stile finestra; `SetWindowCompositionAttribute` è risolto a runtime.
+- **Aggiornamenti**: canale spento in questa build (nessun feed né chiave); nessun
+  auto-update non firmato. Binario non firmato Authenticode.
+- **Limite dichiarato**: DPAPI e ACL non isolano da codice malevolo che gira nello stesso
+  account.
 
-Per segnalare una vulnerabilità: non aprire issue pubbliche con dettagli sfruttabili;
-usa un canale privato del repository del fork (GitHub Security Advisory) una volta
-pubblicato. In questo fork locale non è configurato un contatto esterno.
+Per segnalare una vulnerabilità: non aprire issue pubbliche con dettagli sfruttabili; usa il
+canale privato del repository (GitHub Security Advisory).

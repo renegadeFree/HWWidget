@@ -1,0 +1,858 @@
+// Finestra widget HWWidget: bootstrap Tauri, eventi, trascinamento, ridimensionamento,
+// menu contestuale HTML e HUD. Il rendering è tutto nel renderer condiviso
+// (shared/widget-renderer.js); qui vive solo la logica di finestra.
+
+import { createWidgetView } from './shared/widget-renderer.js';
+
+const MIN_W = 140;
+const MIN_H = 70;
+
+// ------------------------------------------------------------------ testi
+
+const TEXT = {
+  it: {
+    resize: 'Ridimensiona widget',
+    menu: {
+      front: 'Porta in primo piano', fit: 'Adatta altezza', layout: 'Layout', graph: 'Grafica',
+      theme: 'Tema', hud: 'HUD (clic attraverso)', hub: 'Apri Hub', close: 'Chiudi widget',
+    },
+    layouts: {
+      rows: 'Righe compatte', cards: 'Card per elemento', tiles: 'Tessere (icona + barra)',
+      panel: 'Pannello a sezioni (barre)', panelgraph: 'Pannello con grafici',
+    },
+    styles: { area: 'Area', line: 'Linea', bars: 'Barre', step: 'Scalini' },
+    themes: { system: 'Come Windows', light: 'Chiaro', dark: 'Scuro' },
+    fallbackNoTauri: 'Questa finestra va aperta dall’app HW Widget.',
+    fallbackLoad: 'Widget non disponibile. Riprova dall’Hub.',
+    fallbackConfig: 'Configurazione widget non valida.',
+  },
+  en: {
+    resize: 'Resize widget',
+    menu: {
+      front: 'Bring to front', fit: 'Fit height', layout: 'Layout', graph: 'Graphs',
+      theme: 'Theme', hud: 'HUD (click-through)', hub: 'Open Hub', close: 'Close widget',
+    },
+    layouts: {
+      rows: 'Compact rows', cards: 'Cards per element', tiles: 'Tiles (icon + bar)',
+      panel: 'Panel sections (bars)', panelgraph: 'Panel with graphs',
+    },
+    styles: { area: 'Area', line: 'Line', bars: 'Bars', step: 'Step' },
+    themes: { system: 'Follow Windows', light: 'Light', dark: 'Dark' },
+    fallbackNoTauri: 'This window must be opened from the HW Widget app.',
+    fallbackLoad: 'Widget unavailable. Try again from the Hub.',
+    fallbackConfig: 'Invalid widget configuration.',
+  },
+};
+
+const ICON_SVG = {
+  check: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 8.4 6.5 11.4 12.6 4.7"/></svg>',
+  chevron: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.8 10.2 8 6 12.2"/></svg>',
+  resize: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M13.5 6.5 6.5 13.5M13.5 10.2l-3.3 3.3"/></svg>',
+};
+
+// ------------------------------------------------------------------ stato
+
+const state = {
+  id: 'main',
+  config: null,
+  snapshot: {},
+  ai: {},
+  language: 'it',
+  hudActive: false,      // HUD globale (hotkey/tray/set_hud)
+  backdropApplied: true,
+  reduceMotion: false,
+  refreshing: false,
+  view: null,
+  resize: null,
+  menuEl: null,
+  unlisten: [],
+  pendingSnapshot: null,
+  raf: 0,
+  booted: false,
+  fitting: false,
+  structureKey: '',
+  lastAutoHeight: 0,
+};
+
+const tauri = window.__TAURI__ || null;
+const invoke = tauri && tauri.core && typeof tauri.core.invoke === 'function'
+  ? tauri.core.invoke.bind(tauri.core)
+  : (tauri && typeof tauri.invoke === 'function' ? tauri.invoke.bind(tauri) : null);
+const listen = tauri && tauri.event && typeof tauri.event.listen === 'function'
+  ? tauri.event.listen.bind(tauri.event)
+  : null;
+
+const mqLight = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: light)') : null;
+
+function T() {
+  return TEXT[state.language === 'en' ? 'en' : 'it'];
+}
+
+function readId() {
+  try {
+    const raw = new URLSearchParams(window.location.search).get('id') || 'main';
+    return /^[a-z0-9_-]{1,32}$/.test(raw) ? raw : 'main';
+  } catch {
+    return 'main';
+  }
+}
+state.id = readId();
+
+const winEl = document.getElementById('widget-window');
+const mountEl = document.getElementById('widget-mount');
+
+// ------------------------------------------------------------------ utility
+
+function clamp01(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
+}
+
+function isHud() {
+  const c = state.config;
+  // Come la versione classica: lo stato HUD è per-widget (config.clickThrough).
+  return !!(c && c.clickThrough);
+}
+
+function invokeSafe(name, args) {
+  if (!invoke) return Promise.resolve(null);
+  return Promise.resolve(invoke(name, args)).catch((e) => {
+    console.error('[widget] ' + name, e);
+    return null;
+  });
+}
+
+function currentWindow() {
+  const tw = tauri && tauri.window;
+  if (!tw) return null;
+  try {
+    if (typeof tw.getCurrentWindow === 'function') return tw.getCurrentWindow();
+    if (typeof tw.getCurrentWebviewWindow === 'function') return tw.getCurrentWebviewWindow();
+  } catch { /* API non disponibile */ }
+  return null;
+}
+
+function fallback(message) {
+  if (!mountEl) return;
+  mountEl.textContent = '';
+  const box = document.createElement('div');
+  box.className = 'wv-msg';
+  box.textContent = message;
+  mountEl.append(box);
+}
+
+// ------------------------------------------------------------------ tema / superficie / HUD
+
+function resolvedTheme() {
+  const mode = state.config && state.config.theme;
+  if (mode === 'light') return 'light';
+  if (mode === 'dark') return 'dark';
+  return mqLight && mqLight.matches ? 'light' : 'dark';
+}
+
+// Formula C# (WidgetWindow.ApplySurface): blur → (0.01+0.89*op)*0.45 (max 0.9);
+// mica/micaalt/acrylic → opacity; none → max(opacity, 0.85). Se il backdrop nativo non
+// è stato applicato (backdrop-applied applied=false) l'alpha minima è 0.82.
+function computePanelAlpha() {
+  const c = state.config || {};
+  const opacity = clamp01(c.panelOpacity === undefined ? 0.45 : c.panelOpacity);
+  let alpha;
+  switch (c.backdrop) {
+    case 'blur': alpha = Math.min(0.9, Math.max(0, (0.01 + 0.89 * opacity) * 0.45)); break;
+    case 'none': alpha = Math.max(opacity, 0.85); break;
+    default: alpha = opacity; // mica, micaalt, acrylic
+  }
+  if (!state.backdropApplied) alpha = Math.max(alpha, 0.82);
+  return Math.max(0, Math.min(1, alpha));
+}
+
+function rootEl() {
+  return state.view && typeof state.view.getRoot === 'function' ? state.view.getRoot() : null;
+}
+
+function applySurface() {
+  const root = rootEl();
+  if (!root) return;
+  root.style.setProperty('--wv-panel-alpha', computePanelAlpha().toFixed(3));
+  root.classList.toggle('no-backdrop', !state.backdropApplied);
+  // Regione di trascinamento sul pannello; i controlli restano esclusi dal drag JS.
+  root.setAttribute('data-tauri-drag-region', '');
+  root.tabIndex = -1;
+}
+
+function applyHud() {
+  const hud = isHud();
+  document.documentElement.classList.toggle('hud', hud);
+  document.documentElement.classList.toggle('reduce-motion', !!state.reduceMotion);
+  const root = rootEl();
+  if (root) root.classList.toggle('hud', hud);
+  if (state.resize) state.resize.hidden = hud || !!(state.config && state.config.locked);
+  if (hud) closeMenu(false);
+}
+
+function applyWindowTheme() {
+  document.documentElement.dataset.theme = resolvedTheme();
+  applySurface();
+  applyHud();
+}
+
+function structureKey(cfg) {
+  return JSON.stringify([
+    cfg.layout, cfg.order || [], cfg.showNetwork, cfg.showCpu, cfg.showGpu, cfg.showRam,
+    cfg.showDisk, cfg.showAi, cfg.showDeepSeek, cfg.showSecondary, cfg.showTitle,
+  ]);
+}
+
+function applyConfig(cfg) {
+  if (!cfg || typeof cfg !== 'object') return;
+  if (cfg.id && cfg.id !== state.id) return;
+  state.config = cfg;
+  const key = structureKey(cfg);
+  const changed = key !== state.structureKey;
+  state.structureKey = key;
+  if (state.view) state.view.setConfig(cfg);
+  applyWindowTheme();
+  if (changed && state.booted) {
+    state.lastAutoHeight = 0;
+    scheduleAutoGrow();
+  }
+}
+
+// Come il "grow" della finestra C#: se il contenuto è più alto della finestra,
+// la si allunga fino all'altezza naturale (limitata all'area di lavoro), poi il
+// renderer applica il proprio fit se serve ancora.
+let autoGrowTimer = 0;
+function scheduleAutoGrow() {
+  clearTimeout(autoGrowTimer);
+  autoGrowTimer = setTimeout(autoGrow, 90);
+}
+
+function workAreaHeight() {
+  const avail = window.screen && Number.isFinite(window.screen.availHeight) && window.screen.availHeight > 0
+    ? window.screen.availHeight : 1080;
+  return Math.max(MIN_H, Math.min(2000, Math.round(avail) - 40));
+}
+
+async function autoGrow() {
+  if (!state.view || !invoke || state.fitting || isHud()) return;
+  let need = 0;
+  try { need = Math.ceil(state.view.getRequiredHeight() || 0); } catch { return; }
+  const curH = Math.round(window.innerHeight || 0);
+  const curW = Math.max(MIN_W, Math.round(window.innerWidth || (state.config && state.config.width) || 360));
+  const target = Math.min(need, workAreaHeight());
+  if (curH <= 0 || target <= curH + 4 || target === state.lastAutoHeight) return;
+  state.lastAutoHeight = target;
+  try {
+    const saved = await invoke('resize_widget', { id: state.id, width: curW, height: target });
+    if (saved && saved.id === state.id) applyConfig(saved);
+  } catch (e) {
+    console.error('[widget] resize_widget (grow)', e);
+  }
+}
+
+// ------------------------------------------------------------------ menu contestuale
+
+function iconSpan(name) {
+  const s = document.createElement('span');
+  s.className = 'wv-ico';
+  s.innerHTML = ICON_SVG[name] || '';
+  return s;
+}
+
+function menuModel() {
+  const S = T();
+  const c = state.config || {};
+  return [
+    { label: S.menu.front, action: () => { invokeSafe('bring_widget_front', { id: state.id }).then((cfg) => { if (cfg && cfg.id === state.id) applyConfig(cfg); }); } },
+    { label: S.menu.fit, action: () => { invokeSafe('fit_widget', { id: state.id }); } },
+    { sep: true },
+    {
+      label: S.menu.layout,
+      sub: [
+        { label: S.layouts.rows, checked: c.layout === 'rows', action: () => updateConfig({ layout: 'rows' }) },
+        { label: S.layouts.cards, checked: c.layout === 'cards', action: () => updateConfig({ layout: 'cards' }) },
+        { label: S.layouts.tiles, checked: c.layout === 'tiles', action: () => updateConfig({ layout: 'tiles' }) },
+        { label: S.layouts.panel, checked: c.layout === 'panel', action: () => updateConfig({ layout: 'panel' }) },
+        { label: S.layouts.panelgraph, checked: c.layout === 'panelgraph', action: () => updateConfig({ layout: 'panelgraph' }) },
+      ],
+    },
+    {
+      label: S.menu.graph,
+      sub: [
+        { label: S.styles.area, checked: c.graphStyle === 'area', action: () => updateConfig({ graphStyle: 'area' }) },
+        { label: S.styles.line, checked: c.graphStyle === 'line', action: () => updateConfig({ graphStyle: 'line' }) },
+        { label: S.styles.bars, checked: c.graphStyle === 'bars', action: () => updateConfig({ graphStyle: 'bars' }) },
+        { label: S.styles.step, checked: c.graphStyle === 'step', action: () => updateConfig({ graphStyle: 'step' }) },
+      ],
+    },
+    {
+      label: S.menu.theme,
+      sub: [
+        { label: S.themes.system, checked: c.theme === 'system', action: () => updateConfig({ theme: 'system' }) },
+        { label: S.themes.light, checked: c.theme === 'light', action: () => updateConfig({ theme: 'light' }) },
+        { label: S.themes.dark, checked: c.theme === 'dark', action: () => updateConfig({ theme: 'dark' }) },
+      ],
+    },
+    { label: S.menu.hud, checked: isHud(), action: () => toggleHud() },
+    { sep: true },
+    { label: S.menu.hub, action: () => { invokeSafe('open_hub'); } },
+    { label: S.menu.close, danger: true, action: () => { invokeSafe('close_widget', { id: state.id }); } },
+  ];
+}
+
+function makeMenuItem(item, hasSub) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'wv-menu-item' + (item.danger ? ' danger' : '');
+  btn.setAttribute('role', 'menuitem');
+  if (item.checked !== undefined) btn.setAttribute('aria-checked', item.checked ? 'true' : 'false');
+  const mark = document.createElement('span');
+  mark.className = 'wv-menu-mark';
+  if (item.checked) mark.append(iconSpan('check'));
+  const label = document.createElement('span');
+  label.className = 'wv-menu-label';
+  label.textContent = item.label;
+  btn.append(mark, label);
+  if (hasSub) {
+    const arrow = document.createElement('span');
+    arrow.className = 'wv-menu-arrow';
+    arrow.append(iconSpan('chevron'));
+    btn.append(arrow);
+  }
+  btn._action = item.action;
+  return btn;
+}
+
+function buildMenuEl(items, isSub) {
+  const menu = document.createElement('div');
+  menu.className = 'wv-menu' + (isSub ? ' wv-menu-sub' : '');
+  menu.setAttribute('role', 'menu');
+  if (!isSub) menu.tabIndex = -1;
+  for (const item of items) {
+    if (item.sep) {
+      const sep = document.createElement('div');
+      sep.className = 'wv-menu-sep';
+      sep.setAttribute('role', 'separator');
+      menu.append(sep);
+      continue;
+    }
+    if (Array.isArray(item.sub)) {
+      const group = document.createElement('div');
+      group.className = 'wv-menu-group';
+      const btn = makeMenuItem(item, true);
+      btn.setAttribute('aria-haspopup', 'menu');
+      btn.setAttribute('aria-expanded', 'false');
+      const sub = buildMenuEl(item.sub, true);
+      group.append(btn, sub);
+      menu.append(group);
+    } else {
+      const btn = makeMenuItem(item, false);
+      menu.append(btn);
+    }
+  }
+  return menu;
+}
+
+let subCloseTimer = 0;
+
+function triggerOf(group) {
+  for (const child of group.children) {
+    if (child.classList && child.classList.contains('wv-menu-item')) return child;
+  }
+  return null;
+}
+
+function subOf(group) {
+  for (const child of group.children) {
+    if (child.classList && child.classList.contains('wv-menu-sub')) return child;
+  }
+  return null;
+}
+
+function closeSub(group) {
+  if (!group) return;
+  const sub = subOf(group);
+  const btn = triggerOf(group);
+  if (sub) sub.classList.remove('is-open');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+function positionSub(group, sub) {
+  const br = group.getBoundingClientRect();
+  const sr = sub.getBoundingClientRect();
+  const vw = window.innerWidth || document.documentElement.clientWidth || 1024;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 768;
+  const M = 6;
+  // A destra del menu se c'è spazio; altrimenti a sinistra; se nemmeno a sinistra
+  // c'è spazio (finestra stretta) si sovrappone al menu restando dentro la finestra.
+  let left = br.right;
+  if (left + sr.width > vw - M) {
+    const flipped = br.left - sr.width;
+    left = flipped >= M ? flipped : Math.max(M, Math.min(br.left, vw - M - sr.width));
+  }
+  // Riallinea verticalmente per restare dentro la finestra.
+  const top = Math.max(M, Math.min(br.top - 5, vh - M - sr.height));
+  sub.style.left = Math.round(left - br.left) + 'px';
+  sub.style.top = Math.round(top - br.top) + 'px';
+}
+
+function openSub(group, focusFirst) {
+  const sub = subOf(group);
+  const btn = triggerOf(group);
+  if (!sub || !btn) return;
+  const parent = group.parentElement;
+  if (parent) {
+    for (const other of parent.children) {
+      if (other !== group && other.classList && other.classList.contains('wv-menu-group')) closeSub(other);
+    }
+  }
+  sub.classList.add('is-open');
+  btn.setAttribute('aria-expanded', 'true');
+  positionSub(group, sub);
+  if (focusFirst) {
+    const first = sub.querySelector('.wv-menu-item');
+    if (first) { try { first.focus({ preventScroll: true }); } catch { first.focus(); } }
+  }
+}
+
+function levelItems(menu) {
+  const out = [];
+  for (const child of menu.children) {
+    if (child.classList.contains('wv-menu-item')) out.push(child);
+    else if (child.classList.contains('wv-menu-group')) {
+      const b = triggerOf(child);
+      if (b) out.push(b);
+    }
+  }
+  return out;
+}
+
+function onMenuClick(e) {
+  const menu = state.menuEl;
+  if (!menu) return;
+  const btn = e.target && e.target.closest ? e.target.closest('.wv-menu-item') : null;
+  if (!btn || !menu.contains(btn)) return;
+  const group = btn.parentElement && btn.parentElement.classList.contains('wv-menu-group') ? btn.parentElement : null;
+  if (group) {
+    const sub = subOf(group);
+    if (sub) {
+      if (sub.classList.contains('is-open')) closeSub(group);
+      else openSub(group, false);
+      return;
+    }
+  }
+  const action = btn._action;
+  closeMenu(false);
+  if (typeof action === 'function') {
+    try { action(); } catch (err) { console.error('[widget] menu', err); }
+  }
+}
+
+function onMenuKeyDown(e) {
+  const active = document.activeElement;
+  const menu = active && active.closest ? active.closest('.wv-menu') : null;
+  if (!menu) return;
+  const items = levelItems(menu);
+  const idx = items.indexOf(active);
+  switch (e.key) {
+    case 'ArrowDown':
+      e.preventDefault();
+      if (items.length) items[(idx + 1 + items.length) % items.length].focus();
+      break;
+    case 'ArrowUp':
+      e.preventDefault();
+      if (items.length) items[(idx - 1 + items.length) % items.length].focus();
+      break;
+    case 'Home':
+      e.preventDefault();
+      if (items.length) items[0].focus();
+      break;
+    case 'End':
+      e.preventDefault();
+      if (items.length) items[items.length - 1].focus();
+      break;
+    case 'ArrowRight':
+      if (idx >= 0 && items[idx].getAttribute('aria-haspopup') === 'menu') {
+        e.preventDefault();
+        openSub(items[idx].parentElement, true);
+      }
+      break;
+    case 'ArrowLeft':
+      if (menu.classList.contains('wv-menu-sub')) {
+        e.preventDefault();
+        const group = menu.parentElement;
+        const trigger = triggerOf(group);
+        closeSub(group);
+        if (trigger) trigger.focus();
+      }
+      break;
+    case 'Tab':
+      closeMenu(false);
+      break;
+    default:
+      break;
+  }
+}
+
+function openMenu(x, y) {
+  if (isHud() || !document.body) return;
+  closeMenu(false);
+  const menu = buildMenuEl(menuModel(), false);
+  document.body.append(menu);
+  state.menuEl = menu;
+  menu.addEventListener('click', onMenuClick);
+  menu.addEventListener('keydown', onMenuKeyDown);
+  for (const group of menu.querySelectorAll('.wv-menu-group')) {
+    group.addEventListener('mouseenter', () => {
+      clearTimeout(subCloseTimer);
+      openSub(group, false);
+    });
+    group.addEventListener('mouseleave', () => {
+      clearTimeout(subCloseTimer);
+      subCloseTimer = setTimeout(() => {
+        if (!group.contains(document.activeElement)) closeSub(group);
+      }, 180);
+    });
+  }
+  const vw = window.innerWidth || document.documentElement.clientWidth || 1024;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 768;
+  const rect = menu.getBoundingClientRect();
+  const left = Math.max(6, Math.min(x, vw - rect.width - 6));
+  const top = Math.max(6, Math.min(y, vh - rect.height - 6));
+  menu.style.left = Math.round(left) + 'px';
+  menu.style.top = Math.round(top) + 'px';
+  requestAnimationFrame(() => {
+    if (state.menuEl === menu) menu.classList.add('is-open');
+  });
+  const first = menu.querySelector('.wv-menu-item');
+  if (first) { try { first.focus({ preventScroll: true }); } catch { first.focus(); } }
+}
+
+function closeMenu(restoreFocus) {
+  clearTimeout(subCloseTimer);
+  const menu = state.menuEl;
+  if (!menu) return;
+  state.menuEl = null;
+  if (menu.parentNode) menu.parentNode.removeChild(menu);
+  if (restoreFocus) {
+    const root = rootEl();
+    if (root) { try { root.focus({ preventScroll: true }); } catch { /* */ } }
+  }
+}
+
+// ------------------------------------------------------------------ azioni
+
+async function updateConfig(patch) {
+  if (!state.config || !invoke) return;
+  // Si parte sempre dalla configurazione corrente e si invia l'oggetto completo.
+  const next = { ...state.config, ...patch };
+  try {
+    const saved = await invoke('update_widget', { config: next });
+    if (saved && saved.id === state.id) applyConfig(saved);
+  } catch (e) {
+    console.error('[widget] update_widget', e);
+  }
+}
+
+async function toggleHud() {
+  const next = !isHud();
+  closeMenu(false);
+  await updateConfig({ clickThrough: next });
+  applyHud();
+}
+
+// "Adatta altezza": calcola l'altezza naturale del renderer e ridimensiona la finestra.
+async function fitNow() {
+  if (state.fitting || !state.view || !invoke) return;
+  state.fitting = true;
+  try {
+    const width = Math.max(MIN_W, Math.round(window.innerWidth || (state.config && state.config.width) || 360));
+    const needed = state.view.getRequiredHeight();
+    const natural = Math.max(MIN_H, Math.ceil(Number.isFinite(needed) ? needed : 0));
+    const height = Math.min(natural, workAreaHeight());
+    const saved = await invoke('resize_widget', { id: state.id, width, height });
+    if (saved && saved.id === state.id) applyConfig(saved);
+  } catch (e) {
+    console.error('[widget] resize_widget (fit)', e);
+  } finally {
+    state.fitting = false;
+  }
+}
+
+// ------------------------------------------------------------------ maniglia di ridimensionamento
+
+function createResizeHandle() {
+  if (state.resize) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'wv-resize';
+  btn.setAttribute('aria-label', T().resize);
+  btn.title = T().resize;
+  btn.append(iconSpan('resize'));
+  btn.hidden = isHud() || !!(state.config && state.config.locked);
+  btn.addEventListener('pointerdown', beginResize);
+  document.body.append(btn);
+  state.resize = btn;
+}
+
+function beginResize(e) {
+  if (e.button !== 0 || isHud() || (state.config && state.config.locked) || !invoke) return;
+  const handle = state.resize;
+  if (!handle) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const startW = Math.round(window.innerWidth || (state.config && state.config.width) || 360);
+  const startH = Math.round(window.innerHeight || (state.config && state.config.height) || 170);
+  const startX = e.screenX;
+  const startY = e.screenY;
+  let lastW = startW;
+  let lastH = startH;
+  let sentW = startW;
+  let sentH = startH;
+  let timer = 0;
+  let active = true;
+  let seq = 0;
+
+  const send = async () => {
+    if (!invoke) return;
+    sentW = lastW;
+    sentH = lastH;
+    const mine = ++seq;
+    try {
+      const saved = await invoke('resize_widget', { id: state.id, width: lastW, height: lastH });
+      if (mine === seq && saved && saved.id === state.id) applyConfig(saved);
+    } catch (err) {
+      console.error('[widget] resize_widget', err);
+    }
+  };
+
+  const schedule = () => {
+    if (timer) return;
+    timer = setTimeout(() => {
+      timer = 0;
+      if (active) send();
+    }, 45);
+  };
+
+  const onMove = (ev) => {
+    if (!active) return;
+    const w = Math.max(MIN_W, Math.min(4000, Math.round(startW + (ev.screenX - startX))));
+    const h = Math.max(MIN_H, Math.min(2000, Math.round(startH + (ev.screenY - startY))));
+    if (w === lastW && h === lastH) return;
+    lastW = w;
+    lastH = h;
+    schedule();
+  };
+
+  const cleanup = () => {
+    clearTimeout(timer);
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onCancel);
+    try { handle.releasePointerCapture(e.pointerId); } catch { /* */ }
+  };
+
+  const onUp = () => {
+    if (!active) return;
+    active = false;
+    cleanup();
+    if (lastW !== sentW || lastH !== sentH) send();
+  };
+
+  const onCancel = () => {
+    if (!active) return;
+    active = false;
+    cleanup();
+  };
+
+  try { handle.setPointerCapture(e.pointerId); } catch { /* */ }
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onCancel);
+}
+
+// ------------------------------------------------------------------ eventi finestra / documento
+
+function onRootPointerDown(e) {
+  if (e.button !== 0) return;
+  if (isHud() || (state.config && state.config.locked)) return;
+  const target = e.target;
+  if (!target || !target.closest) return;
+  if (target.closest('button, a, input, textarea, select, [role="menu"], .wv-detail, .wv-resize')) return;
+  // Se il bersaglio ha già data-tauri-drag-region lo gestisce Tauri; altrimenti trasciniamo via JS.
+  if (target.hasAttribute && target.hasAttribute('data-tauri-drag-region')) return;
+  const w = currentWindow();
+  if (w && typeof w.startDragging === 'function') {
+    e.preventDefault();
+    Promise.resolve(w.startDragging()).catch((err) => console.error('[widget] startDragging', err));
+  }
+}
+
+function onContextMenu(e) {
+  if (e.target && e.target.closest && e.target.closest('.wv-menu')) {
+    e.preventDefault();
+    return;
+  }
+  e.preventDefault();
+  if (isHud()) return;
+  if (state.view && typeof state.view.closePopups === 'function') state.view.closePopups();
+  closeMenu(false);
+  openMenu(e.clientX, e.clientY);
+}
+
+function onDocPointerDownCapture(e) {
+  const menu = state.menuEl;
+  if (menu && !menu.contains(e.target)) closeMenu(false);
+}
+
+function onDocKeyDownCapture(e) {
+  if (e.key !== 'Escape') return;
+  if (state.menuEl) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeMenu(true);
+  }
+}
+
+function onWindowResize() {
+  closeMenu(false);
+}
+
+function onSystemThemeChange() {
+  applyWindowTheme();
+}
+
+// ------------------------------------------------------------------ eventi Tauri
+
+function onMetrics(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') return;
+  state.pendingSnapshot = snapshot;
+  if (state.raf) return;
+  state.raf = requestAnimationFrame(() => {
+    state.raf = 0;
+    const next = state.pendingSnapshot;
+    state.pendingSnapshot = null;
+    if (!next || !state.view) return;
+    state.snapshot = next;
+    state.view.setSnapshot(next);
+  });
+}
+
+function onPreferences(prefs) {
+  if (!prefs || typeof prefs !== 'object') return;
+  state.reduceMotion = !!prefs.reduceMotion;
+  document.documentElement.classList.toggle('reduce-motion', state.reduceMotion);
+  const lang = prefs.language === 'en' ? 'en' : 'it';
+  if (lang !== state.language) {
+    state.language = lang;
+    document.documentElement.lang = lang;
+    if (state.view) state.view.setLanguage(lang);
+    if (state.resize) {
+      state.resize.setAttribute('aria-label', T().resize);
+      state.resize.title = T().resize;
+    }
+    closeMenu(false);
+  }
+}
+
+async function setupEvents() {
+  if (!listen) return;
+  const on = async (name, handler) => {
+    try {
+      const un = await listen(name, (ev) => handler(ev && ev.payload));
+      if (typeof un === 'function') state.unlisten.push(un);
+    } catch (e) {
+      console.error('[widget] listen ' + name, e);
+    }
+  };
+  await on('metrics', onMetrics);
+  await on('ai-updated', (ai) => {
+    state.ai = ai && typeof ai === 'object' ? ai : {};
+    if (state.view) state.view.setAi(state.ai);
+  });
+  await on('ai-refreshing', (flag) => {
+    state.refreshing = !!flag;
+    if (state.view && typeof state.view.setAiRefreshing === 'function') state.view.setAiRefreshing(state.refreshing);
+  });
+  await on('widget-config', (cfg) => {
+    if (cfg && cfg.id === state.id) applyConfig(cfg);
+  });
+  await on('fit-request', () => { fitNow(); });
+  await on('backdrop-applied', (p) => {
+    if (!p || p.id === undefined || p.id === state.id) {
+      state.backdropApplied = !!(p && p.applied !== false);
+      applySurface();
+    }
+  });
+  await on('preferences-changed', onPreferences);
+  // Lo stato HUD vive in config.clickThrough: ogni widget riceve il proprio
+  // `widget-config` quando la hotkey/tray cambiano il clic attraverso.
+}
+
+// ------------------------------------------------------------------ bootstrap
+
+async function boot() {
+  // Tema iniziale prima del mount per evitare un lampo chiaro/scuro.
+  document.documentElement.dataset.theme = mqLight && mqLight.matches ? 'light' : 'dark';
+  if (!invoke || !listen) {
+    fallback(T().fallbackNoTauri);
+    return;
+  }
+  let data;
+  try {
+    data = await invoke('get_widget', { id: state.id });
+  } catch (e) {
+    console.error('[widget] get_widget', e);
+    fallback(T().fallbackLoad);
+    return;
+  }
+  const cfg = data && data.config;
+  if (!cfg || typeof cfg !== 'object') {
+    fallback(T().fallbackConfig);
+    return;
+  }
+  state.config = cfg;
+  state.snapshot = data.snapshot && typeof data.snapshot === 'object' ? data.snapshot : {};
+  state.ai = data.ai && typeof data.ai === 'object' ? data.ai : {};
+  state.language = data.language === 'en' ? 'en' : 'it';
+  state.hudActive = !!data.hudActive;
+  state.backdropApplied = data.backdropApplied !== undefined ? !!data.backdropApplied : true;
+  document.documentElement.lang = state.language;
+
+  state.view = createWidgetView({
+    preview: false,
+    onRefreshAi: () => { if (!state.refreshing) invokeSafe('refresh_ai'); },
+  });
+  state.view.mount(mountEl, {
+    config: cfg,
+    snapshot: state.snapshot,
+    history: data.history || {},
+    ai: state.ai,
+    language: state.language,
+  });
+
+  // maniglia + listener
+  createResizeHandle();
+  winEl.addEventListener('mousedown', onRootPointerDown);
+  document.addEventListener('contextmenu', onContextMenu);
+  document.addEventListener('pointerdown', onDocPointerDownCapture, true);
+  document.addEventListener('keydown', onDocKeyDownCapture, true);
+  window.addEventListener('resize', onWindowResize);
+  window.addEventListener('blur', () => closeMenu(false));
+  if (mqLight && mqLight.addEventListener) mqLight.addEventListener('change', onSystemThemeChange);
+  window.addEventListener('beforeunload', () => {
+    state.unlisten.forEach((fn) => { try { fn(); } catch { /* */ } });
+    state.unlisten = [];
+  });
+
+  applyWindowTheme();
+  state.structureKey = structureKey(cfg);
+  state.booted = true;
+  await setupEvents();
+  scheduleAutoGrow();
+}
+
+boot().catch((e) => {
+  console.error('[widget] boot', e);
+  fallback(T().fallbackLoad);
+});

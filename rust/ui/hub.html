@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="it" data-theme="dark" data-reduce-motion="false">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>HWWidget · Hub di controllo</title>
+  <link rel="icon" href="favicon.png">
+  <link rel="stylesheet" href="widget.css">
+  <link rel="stylesheet" href="hub.css">
+  <script type="module" src="hub.js"></script>
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar" id="topbar" data-tauri-drag-region>
+      <div class="brand" data-tauri-drag-region>
+        <span class="brand-mark" aria-hidden="true"><span class="brand-tick"></span>HW</span>
+        <span class="brand-sep" aria-hidden="true"></span>
+        <span class="top-page" id="topPage">Plancia</span>
+      </div>
+
+      <div class="top-telemetry" id="topTelemetry" role="group" aria-label="Telemetria di sistema" data-i18n-aria="top.telemetry">
+        <span class="tt" data-tauri-drag-region><span class="tt-k">CPU</span><span class="tt-v" id="ttCpu">—</span></span>
+        <span class="tt" data-tauri-drag-region><span class="tt-k">GPU</span><span class="tt-v" id="ttGpu">—</span></span>
+        <span class="tt" data-tauri-drag-region><span class="tt-k">RAM</span><span class="tt-v" id="ttRam">—</span></span>
+        <span class="tt" data-tauri-drag-region><span class="tt-k" data-i18n="metrics.net">Rete</span><span class="tt-v" id="ttNet">—</span></span>
+      </div>
+
+      <div class="top-right">
+        <div class="top-status" id="topStatus" role="status" aria-live="off" data-state="live">
+          <span class="led" id="topStatusLed" aria-hidden="true"></span>
+          <span id="topStatusText">Live · 1 s</span>
+        </div>
+        <button class="icon-btn top-pause" id="btnPause" type="button" data-action="toggle-pause" data-tip="Metti in pausa le letture (Ctrl+P)" aria-label="Metti in pausa le letture" aria-pressed="false">
+          <span class="ic" id="pauseIcon" aria-hidden="true">&#xE769;</span>
+        </button>
+        <div class="win-controls" role="group" aria-label="Finestra" data-i18n-aria="win.group">
+          <button class="win-btn" id="winMin" type="button" data-action="win-min" data-tip="Minimizza" data-i18n-tip="win.min" aria-label="Minimizza" data-i18n-aria="win.min">
+            <span class="ic" aria-hidden="true">&#xE921;</span>
+          </button>
+          <button class="win-btn win-btn-close" id="winHide" type="button" data-action="win-hide" data-tip="Chiudi nel tray: i widget restano attivi" data-i18n-tip="win.hide" aria-label="Chiudi nel tray" data-i18n-aria="win.hide">
+            <span class="ic" aria-hidden="true">&#xE8BB;</span>
+          </button>
+          <button class="win-btn win-btn-quit" id="winQuit" type="button" data-action="win-quit" data-tip="Esci da HWWidget…" data-i18n-tip="win.quit" aria-label="Esci da HWWidget" data-i18n-aria="win.quit">
+            <span class="ic" aria-hidden="true">&#xE7E8;</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <nav class="rail" id="rail" aria-label="Sezioni" data-i18n-aria="nav.label">
+        <a class="rail-item" href="#/plancia" data-nav="plancia" data-tip="Plancia · Ctrl+1" aria-label="Plancia">
+          <span class="ic rail-ico" aria-hidden="true">&#xE80F;</span>
+          <span class="rail-label" data-i18n="nav.plancia">Plancia</span>
+        </a>
+        <a class="rail-item" href="#/plancia" data-nav="widget" id="railWidget" data-tip="Widget · Ctrl+2" aria-label="Widget">
+          <span class="ic rail-ico" aria-hidden="true">&#xE7F4;</span>
+          <span class="rail-label" data-i18n="nav.widget">Widget</span>
+        </a>
+        <a class="rail-item" href="#/aggiungi" data-nav="aggiungi" data-tip="Aggiungi widget · Ctrl+3" aria-label="Aggiungi widget">
+          <span class="ic rail-ico" aria-hidden="true">&#xE710;</span>
+          <span class="rail-label" data-i18n="nav.add">Aggiungi</span>
+        </a>
+        <a class="rail-item" href="#/aspetto" data-nav="aspetto" data-tip="Aspetto · Ctrl+4" aria-label="Aspetto">
+          <span class="ic rail-ico" aria-hidden="true">&#xE790;</span>
+          <span class="rail-label" data-i18n="nav.aspect">Aspetto</span>
+        </a>
+        <a class="rail-item" href="#/ai/deepseek" data-nav="ai" id="railAi" data-tip="AI &amp; provider · Ctrl+5" aria-label="AI e provider">
+          <span class="ic rail-ico" aria-hidden="true">&#xE99A;</span>
+          <span class="rail-label" data-i18n="nav.ai">AI &amp; provider</span>
+        </a>
+        <a class="rail-item" href="#/impostazioni" data-nav="impostazioni" data-tip="Impostazioni · Ctrl+6" aria-label="Impostazioni">
+          <span class="ic rail-ico" aria-hidden="true">&#xE713;</span>
+          <span class="rail-label" data-i18n="nav.settings">Impostazioni</span>
+        </a>
+
+        <div class="rail-foot" id="railFoot" role="status" data-tip="Motore attivo" aria-label="Stato del motore">
+          <span class="led" id="railLed" aria-hidden="true"></span>
+          <span class="rail-engine" data-i18n="rail.engine">Motore attivo</span>
+          <span class="rail-version mono" id="railVersion">v—</span>
+        </div>
+      </nav>
+
+      <main class="app-main" id="main" tabindex="-1">
+        <div class="view" id="view"></div>
+      </main>
+    </div>
+  </div>
+
+  <div id="toastRoot" class="toast-stack" role="region" aria-label="Notifiche" data-i18n-aria="toast.region"></div>
+  <div id="modalRoot"></div>
+  <div id="popoverRoot"></div>
+  <div id="tooltip" class="tooltip-layer" role="tooltip" aria-hidden="true"></div>
+
+  <noscript>
+    <div class="noscript">HWWidget richiede JavaScript per mostrare il Hub di controllo.</div>
+  </noscript>
+</body>
+</html>

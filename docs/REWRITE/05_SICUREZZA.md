@@ -1,0 +1,72 @@
+# 05 · Sicurezza della riscrittura Rust
+
+## 1. Modello di minaccia (sintesi)
+
+| Minaccia | Controllo |
+|---|---|
+| Furto di chiavi/token dal disco o da backup | `secrets.dat` cifrato con DPAPI CurrentUser + entropia applicativa; nessun backup; mai restituiti al frontend; mai loggati |
+| Chiave API key usata come token di sessione o viceversa | Precheck: token ≥40 caratteri ASCII stampabili, diverso dalla API key; l'uso non parte se coincidono |
+| Header di autenticazione inviati a host sbagliati / redirect | Endpoint fissi HTTPS; validazione host esatto; `max_redirects(0)`; 3xx = errore; header auth solo sull'host del provider |
+| Risposte enormi o server lento | Limite 4 MB sul corpo; timeout globale 20 s; connessioni chiuse; nessun dump di risposte |
+| Prompt/URL injection dal frontend | `open_external` accetta solo `https://platform.deepseek.com/`; comandi IPC tipizzati; config sanitizzata; CSP `default-src 'self'` |
+| Contenuti remoti nella WebView | Solo asset locali `ui/`; `connect-src` limitato a IPC; nessun caricamento di siti, cookie, WebView sul portale DeepSeek, hook JS |
+| Esecuzione di codice non firmato via update | Aggiornamenti automatici disattivati in questa build (nessun feed/chiave); la UI lo dichiara |
+| Import legacy malevolo | Si leggono solo `settings*.json` nella cartella legacy (max 256 KB, JSON validato e sanitizzato); chiavi, `.bak`, profili WebView non vengono toccati |
+| Crash o input estremi | Sanitizzazione config (clamp, finitezza, id, colori, ordini); limiti file (256 KB settings, 64 KB prefs, 128 KB segreti); nessun panic su hardware assente (NVML/fallback) |
+
+## 2. Segreti
+
+- Formato file: magic `HWR1` + blob DPAPI (`CryptProtectData`, `CRYPTPROTECT_UI_FORBIDDEN`, entropia `HWWidgetRs.DPAPI.v1`).
+- Posizione: `%LOCALAPPDATA%\HWWidgetRs\secrets.dat` (override `--data-dir`). Creazione directory e scrittura con `fsync`.
+- Cancellazione: sovrascrittura del file prima della rimozione; nessun `.bak`.
+- Verso il frontend viaggia solo `SecretsStatus` (presenza/leggibilità); i campi password non vengono precompilati; un campo vuoto mantiene il valore salvato.
+- Verifica DeepSeek: `verify_deepseek` non salva; l'Hub salva solo dopo esito positivo. Il token viene normalizzato (accetta `{"value":"…"}` dalla console).
+- **Differenza voluta** rispetto all'originale: nuovo formato/entropia; le chiavi della vecchia app non vengono importate automaticamente. L'import legacy copia solo i widget.
+- Limite dichiarato: DPAPI protegge da altri utenti e da copie del file, non da malware che gira nello stesso account Windows.
+
+## 3. Rete (backend Rust)
+
+- Endpoint: `api.deepseek.com/user/balance`, `platform.deepseek.com/api/v0/usage/amount|cost`, `api.openai.com/v1/organization/costs`, `api.anthropic.com/v1/organizations/cost_report`.
+- `validate_http_endpoint`: solo HTTPS assoluto, host esatto, niente userinfo/porta non predefinita/frammento.
+- Client `ureq 3.6.1` (native-tls/schannel): `max_redirects(0)`, `https_only(true)`, `http_status_as_error(false)`, `timeout_global(20s)`, UA `HWWidgetRs/2.1`, corpo limitato a 4 MB; un 3xx è riportato come errore.
+- Messaggi d'errore fissi e senza corpo/segreti; nessun salvataggio di risposte su disco o log.
+- OpenAI riceve solo `Authorization: Bearer`; Anthropic solo `x-api-key` + `anthropic-version`; DeepSeek platform solo il token di sessione; nessun header di autenticazione su altri host.
+- Scansione log CLI: solo percorso utente, limiti di file (3000), coda (2 MB), profondità (6), età (7/30 giorni), esclusione reparse point; nessun contenuto oltre ai conteggi.
+- URL esterno: unico `https://platform.deepseek.com/` aperto con `ShellExecuteW`; nessun URL arbitrario.
+
+## 4. WebView e IPC
+
+- `frontendDist: ../ui`; nessun server di sviluppo, nessuna risorsa remota, nessun webfont.
+- CSP: `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost`.
+- `capabilities/default.json`: solo `core:default` e `core:window:allow-start-dragging`; nessun plugin di rete o filesystem esposto alla UI.
+- Comandi IPC in allowlist in `main.rs`; input validato nel backend (id widget, config sanitarizzata, URL fisso, limiti testo appunti, segreti normalizzati).
+- La WebView non carica mai `platform.deepseek.com` né altri siti: il token si incolla manualmente; nessun cookie/profilo WebView usato per l'autenticazione.
+
+## 5. Dati locali
+
+- Dati in `%LOCALAPPDATA%\HWWidgetRs`: `widgets\settings*.json`, `preferences.json`, `secrets.dat`, `reports\`. Isolati da `%LOCALAPPDATA%\HWWidgetNext` e `%APPDATA%\HWWidget`.
+- Scrittura atomica: temp nella stessa cartella + `MoveFileExW(REPLACE_EXISTING | WRITE_THROUGH)`; backup `.bak` solo per le impostazioni; file segreti esclusi.
+- Letture con limiti di dimensione; JSON non valido → fallback `.bak` (widget) o default (preferenze), con avviso in `bootstrap.warnings`.
+- Import automatico al primo avvio: solo se il profilo `%LOCALAPPDATA%\HWWidgetRs` è nuovo (né `preferences.json` né `widgets/`), vengono letti i `settings*.json` di `%APPDATA%\HWWidget` con lo stesso percorso sanitizzato di `--import-legacy`; chiavi (`keys.dat`), backup, preferenze e profili non vengono letti né copiati. Un profilo esistente non viene mai sovrascritto.
+- Nessuna telemetria, nessun analytics, nessun log di rete o di segreti.
+
+## 6. Avvio, tray, HUD, autostart
+
+- Autostart: HKCU `Software\Microsoft\Windows\CurrentVersion\Run\HWWidgetRs`, valore quotato con il percorso dell'eseguibile; nessun privilegio admin.
+- Single instance: plugin Tauri; la seconda istanza chiede all'istanza attiva di mostrare l'Hub.
+- HUD: stato per widget in `config.clickThrough`; `set_ignore_cursor_events` sulla singola finestra quando il valore cambia; hotkey globale `Ctrl+Alt+H` con fallback `Ctrl+Shift+H` che inverte tutti i widget aperti (come `ToggleHudAll` classico); tray e `set_hud` impostano tutti; il menu contestuale toggla solo il widget corrente. Stile finestra `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` come la classica (niente attivazione/focus, niente bordo accento), riapplicato sul thread del ciclo eventi perché Tauri/tao riscrive l'exstyle.
+- Chiusura Hub: nel tray (non termina); uscita esplicita dal tray/Impostazioni.
+
+## 7. Aggiornamenti e supply chain
+
+- Aggiornamenti automatici disattivati: nessun feed, nessuna chiave, nessuna auto-installazione.
+- Dipendenze fissate in `Cargo.lock`; `cargo-platform` bloccato a 0.3.3 per Rust 1.92. `cargo audit`/SBOM non eseguiti in questa iterazione.
+- Binario non firmato Authenticode (come l'artefatto del fork originale); per distribuzione pubblica si raccomanda firma del binario/installer.
+
+## 8. Rischi residui
+
+- WebView2 è una superficie aggiuntiva rispetto a un'app interamente nativa; mitigata da asset locali, CSP rigida e nessuna API di rete esposta.
+- DPAPI non protegge da codice malevolo nello stesso account.
+- Le API interne DeepSeek non sono ufficiali e possono cambiare; il parser fail-closed mostra `n/d` con stato leggibile.
+- Le chiavi admin OpenAI/Anthropic hanno privilegi elevati: usarle solo se necessari e cancellarle quando non servono.
+- `--import-legacy` legge JSON di un'altra app: contenuto trattato come non fidato, sanitizzato, con limiti di dimensione.

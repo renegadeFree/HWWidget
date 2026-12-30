@@ -1,0 +1,143 @@
+# 03 · Contratto tecnico Rust ↔ UI
+
+Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e API del renderer condiviso. Tutti i payload sono camelCase. Le date sono RFC3339 UTC; i timestamp delle serie sono epoch ms.
+
+## 1. Stack
+
+- Backend: Rust 1.92, Tauri 2 (WebView2), `sysinfo 0.38.4`, `nvml-wrapper 0.13`, `ureq 3.6.1` (native-tls), `winreg 0.56`, DPAPI via FFI; DWM/Acrylic legacy/stile finestra via FFI in `native_win.rs` (non si usa più `window-vibrancy`, dipendenza transitiva di Tauri).
+- Frontend: HTML/CSS/JS nativo, moduli ES, Canvas 2D. Nessun bundler, nessuna risorsa remota, nessun webfont. Font di sistema: Segoe UI Variable / Segoe UI / Cascadia Mono; icone Segoe Fluent Icons con fallback testuale.
+- Dati: `%LOCALAPPDATA%\HWWidgetRs` (override `--data-dir`), isolati dalla vecchia app. Segreti: `secrets.dat` (magic `HWR1` + DPAPI CurrentUser + entropia).
+- UI locale servita da `frontendDist: ../ui`; CSP rigida: nessuna connessione di rete dalla WebView.
+
+## 2. Comandi Tauri (`invoke`)
+
+| Comando | Ingresso | Ritorno | Note |
+|---|---|---|---|
+| `bootstrap` | — | `Bootstrap` | stato iniziale Hub/widget |
+| `get_widget` | `{ id }` | `WidgetBootstrap` | stato iniziale finestra widget |
+| `get_snapshot` | — | `SensorSnapshot` | ultimo campione |
+| `get_history` | `{ seconds }` | `History` | serie ultimi N secondi |
+| `get_ai` | — | `AiSnapshot` | ultimo snapshot AI |
+| `create_widget` | `{ presetKey?: string }` | `WidgetConfig` | crea, salva, apre la finestra |
+| `update_widget` | `{ config: WidgetConfig }` | `WidgetConfig` | salva e applica live |
+| `close_widget` | `{ id }` | `null` | imposta `closed=true`, nasconde |
+| `reopen_widget` | `{ id }` | `WidgetConfig` | riapre/mostra |
+| `delete_widget` | `{ id }` | `null` | elimina config e finestra |
+| `bring_widget_front` | `{ id }` | `null` | mostra e porta in primo piano |
+| `fit_widget` | `{ id }` | `null` | invia `fit-request` alla finestra |
+| `resize_widget` | `{ id, width, height }` | `WidgetConfig` | usato da Adatta/Altezza |
+| `open_hub` | — | `null` | mostra e attiva l'Hub |
+| `hide_hub` | — | `null` | chiude l'Hub nel tray |
+| `minimize_hub` | — | `null` | minimizza l'Hub |
+| `quit_app` | — | `null` | esce dall'app |
+| `set_preferences` | `{ prefs: Preferences }` | `Preferences` | salva, applica lingua/tema/autostart |
+| `save_secrets` | `{ input: SecretInput }` | `SecretsStatus` | campi vuoti = mantengono il valore |
+| `verify_deepseek` | `{ apiKey, usageToken }` | `DeepSeekVerification` | solo verifica, non salva |
+| `clear_secrets` | — | `SecretsStatus` | cancella tutte le chiavi |
+| `refresh_ai` | — | `null` | avvia lettura in background; evento `ai-updated` |
+| `toggle_hud` | — | `bool` | inverte `clickThrough` di tutti i widget aperti (`ToggleHudAll`); ritorna «almeno un widget in HUD» |
+| `set_hud` | `{ enabled }` | `bool` | imposta `clickThrough = enabled` su tutti i widget aperti; ritorna «almeno un widget in HUD» |
+| `open_external` | `{ url }` | `null` | solo `https://platform.deepseek.com/` |
+| `copy_text` | `{ text }` | `null` | appunti di sistema |
+| `open_data_dir` | — | `null` | apre la cartella dati in Explorer |
+
+## 3. Eventi (`window.__TAURI__.event.listen`)
+
+| Evento | Payload | Destinatari |
+|---|---|---|
+| `metrics` | `SensorSnapshot` | tutti (Hub e widget) |
+| `ai-updated` | `AiSnapshot` | tutti |
+| `ai-refreshing` | `bool` | tutti |
+| `widgets-changed` | `WidgetConfig[]` | tutti |
+| `widget-config` | `WidgetConfig` | tutti (filtrare per `id`) |
+| `preferences-changed` | `Preferences` | tutti |
+| `secrets-changed` | `SecretsStatus` | tutti |
+| `fit-request` | `null` | solo alla finestra `widget-<id>` |
+| `backdrop-applied` | `{ id, applied }` | tutti (widget filtra per id) |
+| `hud-changed` | `boolean` | tutti; riepilogo «almeno un widget in HUD» (i widget usano `config.clickThrough` da `widget-config`) |
+
+## 4. Forme dati
+
+### Bootstrap
+```json
+{
+  "version": "2.1.0",
+  "paths": { "dataDir": "…", "widgetsDir": "…", "secretsFile": "…" },
+  "widgets": [WidgetConfig],
+  "prefs": Preferences,
+  "secrets": SecretsStatus,
+  "snapshot": SensorSnapshot,
+  "history": History,
+  "ai": AiSnapshot,
+  "warnings": ["…"],
+  "hudActive": false,
+  "autostart": false,
+  "updatesEnabled": false
+}
+```
+`WidgetBootstrap` = `{ config, snapshot, history, ai, language, hudActive, backdropApplied }`. `hudActive` nel Bootstrap dell'Hub è il riepilogo; lo stato HUD effettivo di ogni widget è `config.clickThrough` (come `WidgetConfig.ClickThrough` classico).
+
+### WidgetConfig (schema 2, camelCase)
+Campi: `schema`, `id`, `name`, `hasPosition`, `monitor`, `offsetX`, `offsetY`, `width`, `height`, `showNetwork`, `showCpu`, `showGpu`, `showRam`, `showDisk`, `showAi`, `showDeepSeek`, `showSecondary`, `showTitle`, `aiProviders`, `aiBudgets`, `order`, `layout` (`rows|cards|tiles|panel|panelgraph`), `graphStyle` (`area|line|bars|step`), `theme` (`system|dark|light`), `backdrop` (`blur|mica|micaalt|acrylic|none`), `panelOpacity`, `textScale`, `rowScale`, `uiScale`, `colors`, `graphWidthScale`, `graphHeightScale`, `graphSeconds`, `intervalSeconds`, `topmost`, `keepOnDesktop`, `locked`, `clickThrough`, `closed`, `softwareRender`.
+
+### Preferences
+`{ language: "it"|"en", aiRefreshMinutes: 5|15|60|180, checkUpdatesStartup: false, autostart, hudHotkey, reduceMotion, theme: "system"|"dark"|"light", accent: "#RRGGBB", uiScale: 0.9|1|1.1|1.25, defaultBackdrop, defaultPanelOpacity }`.
+
+### SensorSnapshot
+```json
+{
+  "capturedUtc": "2026-…Z",
+  "cpu": { "usagePercent": 18.2, "currentMhz": 4190, "maxMhz": 5400, "name": "…", "cores": [{ "name": "Core 0", "percent": 12.0 }] },
+  "gpu": { "available": true, "name": "NVIDIA GeForce RTX 3080 Ti", "usagePercent": 20, "memoryUtilizationPercent": 24, "vramUsedGb": 2.9, "vramTotalGb": 12.0, "temperatureC": 52, "powerW": 93, "powerLimitW": 350, "clockMhz": 1800, "deviceCount": 1, "engines": [] },
+  "ram": { "usedGb": 22.1, "totalGb": 64.0, "usagePercent": 34.5, "speedText": "6000 MT/s" },
+  "disk": { "available": true, "readBytesPerSecond": 47000, "writeBytesPerSecond": 708000, "volumes": [{ "name": "C:", "totalGb": 931, "freeGb": 320 }] },
+  "network": { "downBytesPerSecond": 2700000, "upBytesPerSecond": 21000, "linkBitsPerSecond": 1000000000, "adapterName": "Ethernet", "adapterDescription": "…", "interfaces": [{ "alias": "Ethernet", "description": "…", "linkBitsPerSecond": 1000000000, "isPhysical": true }] }
+}
+```
+Se un dato non è disponibile, il campo numerico è `0` e `available=false` (GPU/disco): la UI mostra `n/d`.
+
+### History
+`{ cpu, gpuUsage, gpuTemp, gpuVram, gpuPower, ram, diskRead, diskWrite, netDown, netUp }`, ciascuno array di `{ t, v }` (t epoch ms, v valore numerico: percentuali, GB, watt, byte/s). `get_history` restituisce gli ultimi N secondi (max 600).
+
+### AI
+`AiSnapshot` = `{ fetchedUtc, status, deep, deepseekBalance, deepseekValue, deepseekSpent, openaiWeek, openaiMonth, openaiWeekValue, openaiMonthValue, anthropicWeek, anthropicMonth, anthropicWeekValue, anthropicMonthValue, codexTokens, claudeTokens, codexTokensValue, claudeTokensValue, codexWeekTokens }`.
+`deep` = `{ balance, currency, spent, balanceValue, available, todayCost, monthCost, todayValue, monthValue, models: [{ key, name, tokens, requests, hit, miss, out, cost, hitPct, missPct, outPct }], days: [{ date, tokens, cost, label }], status, fetchedUtc, usageOk }`.
+Stringhe formattate dal backend (stile italiano: `¥12,34`, `$6,50`, `1,2 M`); i valori numerici sono disponibili per i grafici/barre.
+`DeepSeekVerification` = `{ ok, message, usage }`.
+`SecretsStatus` = `{ deepseekApiKey, deepseekUsageToken, openaiAdminKey, anthropicAdminKey, readable, error }` (solo presenza, mai valori).
+`SecretInput` = `{ deepseekApiKey, deepseekUsageToken, openaiAdminKey, anthropicAdminKey }` (stringhe vuote = mantieni).
+
+## 5. Renderer widget condiviso (`ui/shared/widget-renderer.js`)
+
+Unica fonte di rendering per finestra widget, palco dell'Hub, campione Aspetto e miniature di Aggiungi.
+
+```js
+import { createWidgetView } from './shared/widget-renderer.js';
+
+const view = createWidgetView({
+  preview: false,               // true = niente Tauri, niente refresh, niente popup interattivi
+  onRefreshAi: () => invoke('refresh_ai'),
+  onRequestFit: () => {},        // opzionale
+});
+view.mount(container, { config, snapshot, history, ai, language });
+view.setConfig(config);          // aggiorna live (stesso id)
+view.setSnapshot(snapshot);      // aggiorna valori + grafici (e appende alle serie)
+view.setAi(ai);
+view.setLanguage(language);
+view.getRequiredHeight();        // px CSS necessari per il contenuto
+view.destroy();
+```
+
+- `container` è un elemento qualsiasi; il renderer crea al suo interno `.wv-root[data-theme][data-layout]` e applica `--wv-*` (pannello, testo, colori).
+- `mount` imposta il tema (system -> `prefers-color-scheme`), il layout, gli elementi visibili, i grafici e i testi. `setConfig` con cambio layout/elementi ricostruisce; altrimenti aggiorna in place. `setSnapshot` aggiorna testi/barre e ridisegna i canvas; non ricostruisce il DOM se il layout non cambia. `setAi` aggiorna le sezioni AI/DeepSeek.
+- Stili in `ui/widget.css` con scope `.wv-root` (nessuna regola globale che tocchi l'Hub). Usa `ui/shared/format.js` e `ui/shared/charts.js` già presenti.
+- Il renderer non usa `window.__TAURI__` e non registra eventi globali: li gestisce `widget.js`.
+- La finestra widget (`ui/widget.html` + `widget.js` + `widget.css`) usa il renderer, gestisce `data-tauri-drag-region`, ridimensionamento (maniglia o bordo), `fit-request`, eventi Tauri, e un menu contestuale HTML con azioni principali (layout, stile grafico, tema, HUD, Hub, chiudi, adatta). Il pannello ha sfondo `rgba(24,24,24,alpha)` con alpha calcolato in base a `backdrop`/`panelOpacity` (formula C#: blur → `(0.01+0.89*opacity)*0.45`; mica/micaalt/acrylic → `opacity`; none → `max(opacity, 0.85)`), bordo 1px e raggio 12; `data-theme=light` usa i colori chiari.
+- Il renderer espone attributi ARIA utili (canvas `role="img"` + `aria-label`, bottoni con `aria-label`); in preview i controlli non sono focusabili e il contenitore è `aria-hidden="true"` a cura dell'Hub.
+
+## 6. Note di sicurezza
+
+- La WebView carica solo asset locali (`ui/`), CSP senza connessioni esterne; tutte le chiamate di rete stanno nel backend Rust.
+- Le chiavi non vengono mai inviate al frontend: solo flag di presenza. Verifica DeepSeek e salvataggio sono separati; un campo vuoto non cancella.
+- URL esterni: solo `https://platform.deepseek.com/` tramite browser di sistema.
+- Aggiornamenti automatici: disattivati in questa build (nessun feed/chiave).
