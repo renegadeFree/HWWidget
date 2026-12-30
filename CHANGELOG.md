@@ -43,9 +43,12 @@
 - 61 test Rust (4 nuovi: merge chiavi classiche, lettura `keys.dat` DPAPI senza entropia
   con fallback `.bak`, `locked` non ereditato, flag di migrazione) + selftest 13/13.
 - Profilo reale copiato: migrazione automatica (`legacyKeysImported`, `lockedCleared`),
-  widget sbloccati, DeepSeek **Saldo $15,73** (era `n/d`), resize nativo e da bordo JS
-  con contenuto che si riadatta e config salvata coerente. Dettagli in
-  [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
+  widget sbloccati, DeepSeek **Saldo $15,60** (era `n/d`), resize nativo e da bordo JS
+  con contenuto che si riadatta e config salvata coerente.
+- Aggiornamento reale della 2.2.0 installata → 2.3.0 da GitHub: exe sostituito in ~11 s,
+  riavvio, profilo reale migrato (5 widget sbloccati, posizioni/dimensioni originali
+  intatte, chiave classica importata, `Saldo disponibile $15,57`, Oggi/Mese reali).
+  Dettagli in [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
 
 ## 2.2.0 — 30 dicembre 2026
 
