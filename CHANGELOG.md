@@ -52,7 +52,18 @@
   chiusi e clic attraverso ripristinato; `w2` sbloccato: bordo destro 2 px 420→460, 6 px
   460→490, bordo sinistro +25 con `x` −25, angolo 570×410, maniglia 520×390, drag corpo
   +30; con `locked=true` resize/drag disabilitati.
-- <verifica reale 2.6.0 — da completare>
+- **Aggiornamento reale 2.5.2 → 2.6.0 (GitHub)**: la 2.5.2 installata (`8d26cab5…`,
+  5.269.504 byte) avviata sul profilo reale passa a `72d627c1…` (5.303.296 byte) in ~12 s
+  (nuovo PID 6588, `HWWidgetRs.old.exe` rimosso). Profilo reale intatto: `main` 326×998,
+  `w4` 316×456, entrambi `locked=true`, `clickThrough=false`, `panelgraph`, offset
+  (17,16)/(361,17); `w2/w3/w5` chiusi; `autoUpdate=true`. Sul profilo reale 2.6.0:
+  clic su `w4` → pixel del bordo (12,29,46)/(50,59,78)/(15,28,48)/(60,57,68), nessun
+  (247,99,12); tasto destro → menu solo su `w4` (`main` senza menu), hover Layout → popup
+  `widget-submenu` 190×151 a `(-1251,464)` con focus, voci Layout e «Pannello con grafici»
+  ✓, sottomenu in-finestra 0; pixel del popup non arancioni; `Esc` → menu e popup chiusi,
+  configurazione invariata. Screenshot dal profilo reale:
+  [`widget-menu-sottomenu.png`](docs/REWRITE/screenshots/widget-menu-sottomenu.png),
+  [`widget-senza-bordo.png`](docs/REWRITE/screenshots/widget-senza-bordo.png).
 - Dettagli in [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
 
 ## 2.5.2 — 30 dicembre 2026
