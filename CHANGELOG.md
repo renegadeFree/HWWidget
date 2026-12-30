@@ -12,9 +12,16 @@
 
 ### Verifiche
 
-- 63 test Rust + selftest 13/13; aggiornamento reale 2.5.1 → 2.5.2 e verifica su
-  profilo reale (etichetta e suggerimento aggiornati nell'editor; metriche estese sempre
-  allineate a destra). Dettagli in [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
+- 63 test Rust + selftest 13/13; aggiornamento reale 2.5.1 → 2.5.2 in ~11 s (exe
+  `8d26cab5…`, nuovo PID 50016, profilo reale intatto: `main` 326×998 e `w4` 316×456 in
+  clic attraverso). Sul profilo reale 2.5.2: `main` con metriche estese allineate a
+  destra (fine testo = bordo destro header = 313 px), `w4` «Saldo disponibile $14,61»
+  con contenuto 434/434 px e grafico 110 px, tasto destro su `w4` → menu solo su `w4`
+  (`main` senza menu), clic fuori → ripristino; Hub editor con il nuovo testo di aiuto e
+  footer `v2.5.2`. Screenshot dal profilo reale:
+  `widget-metriche-estese.png`, `widget-deepseek-spazio.png`,
+  `widget-hud-menu-un-solo.png`, `hub-editor-metriche-estese.png`. Dettagli in
+  [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
 
 ## 2.5.1 — 30 dicembre 2026
 
@@ -29,9 +36,10 @@
 ### Verifiche
 
 - 63 test Rust + selftest 13/13; verifica sul profilo di prova e sul profilo reale
-  (aggiornamento 2.5.0 → 2.5.1): i valori extra terminano sul bordo destro della riga
-  (es. `main` 326×998: bordo destro dell'header ≈ 307 px, fine del testo ≈ 307 px; prima,
-  con l'allineamento adiacente, il testo iniziava a x≈106–122 px). Dettagli in
+  (aggiornamento 2.5.0 → 2.5.1 in ~11 s, exe `1cd7d057…`, nuovo PID 41532, profilo
+  intatto): i valori extra terminano sul bordo destro della riga (`main` 326×998:
+  `extRight = headRight = 313 px`, `gap = 0`; prima, nella 2.5.0, il testo iniziava a
+  x≈106–122 px subito dopo la ⓘ). Dettagli in
   [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
 
 ## 2.5.0 — 30 dicembre 2026
