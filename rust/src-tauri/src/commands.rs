@@ -43,6 +43,8 @@ pub struct Bootstrap {
     pub autostart: bool,
     pub updates_enabled: bool,
     pub update: UpdateStatus,
+    /// Esistono chiavi importabili da `%APPDATA%\HWWidget\keys.dat` (versione classica).
+    pub legacy_keys_available: bool,
 }
 
 #[derive(Serialize)]
@@ -90,6 +92,7 @@ pub fn bootstrap(state: State<'_, AppState>) -> Bootstrap {
         autostart: prefs.autostart,
         updates_enabled: true,
         update: update::status(&state),
+        legacy_keys_available: secrets::legacy_available(),
     }
 }
 
@@ -328,9 +331,17 @@ pub fn resize_widget(
     if let Some(win) = app.get_webview_window(&windows::widget_label(&id)) {
         // Ridimensionamento dai bordi sinistro/superiore: sposta anche la finestra,
         // così il bordo opposto resta fermo (come StartResize della classica).
-        if let (Some(x), Some(y)) = (x, y) {
-            if x.is_finite() && y.is_finite() {
-                let _ = win.set_position(tauri::LogicalPosition::new(x, y));
+        // Accetta anche un solo asse: l'altro resta alla posizione corrente.
+        if x.is_some() || y.is_some() {
+            let scale = win.scale_factor().unwrap_or(1.0);
+            let cur = win
+                .outer_position()
+                .map(|p| (p.x as f64 / scale, p.y as f64 / scale))
+                .unwrap_or((0.0, 0.0));
+            let nx = x.unwrap_or(cur.0);
+            let ny = y.unwrap_or(cur.1);
+            if nx.is_finite() && ny.is_finite() {
+                let _ = win.set_position(tauri::LogicalPosition::new(nx, ny));
             }
         }
         let _ = win.set_size(tauri::LogicalSize::new(saved.width, saved.height));
@@ -438,6 +449,25 @@ pub async fn verify_deepseek(api_key: String, usage_token: String) -> Result<Dee
     tauri::async_runtime::spawn_blocking(move || crate::ai::verify_deepseek(&api_key, &usage_token))
         .await
         .map_err(|e| format!("verifica non riuscita: {e}"))
+}
+
+/// Importa su richiesta le chiavi dalla HWWidget classica (`keys.dat`), senza mai
+/// sovrascrivere una chiave DeepSeek `sk-` già valida nel nuovo profilo.
+#[tauri::command]
+pub fn import_legacy_secrets(app: AppHandle, state: State<'_, AppState>) -> Result<SecretsStatus, String> {
+    let legacy = secrets::load_legacy_keys()
+        .ok_or_else(|| "nessuna chiave leggibile nella versione classica".to_string())?;
+    let current = secrets::load_secrets(&state.paths).unwrap_or_default();
+    let merged = secrets::merge_legacy(&current, &legacy);
+    if merged != current {
+        secrets::save_secrets(&state.paths, &merged)?;
+    }
+    let (status, _) = secrets::status(&state.paths);
+    let _ = app.emit("secrets-changed", &status);
+    if merged.has_any() {
+        ai_task::refresh(&app, &state);
+    }
+    Ok(status)
 }
 
 #[tauri::command]

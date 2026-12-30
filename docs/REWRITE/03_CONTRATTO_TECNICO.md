@@ -25,7 +25,7 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 | `delete_widget` | `{ id }` | `null` | elimina config e finestra |
 | `bring_widget_front` | `{ id }` | `null` | mostra e porta in primo piano |
 | `fit_widget` | `{ id }` | `null` | invia `fit-request` alla finestra |
-| `resize_widget` | `{ id, width, height, x?, y? }` | `WidgetConfig` | usato da Adatta/Altezza, maniglia e ridimensionamento dai bordi; `x`/`y` spostano la finestra (bordi sinistro/superiore) |
+| `resize_widget` | `{ id, width, height, x?, y? }` | `WidgetConfig` | usato da Adatta/Altezza, maniglia e ridimensionamento dai bordi; `x` e/o `y` spostano la finestra (bordi sinistro/superiore; l'asse mancante resta quello corrente) |
 | `reset_widget_position` | `{ id }` | `WidgetConfig` | «Reimposta posizione»: posizione a cascata sul monitor primario, monitor+offset salvati |
 | `open_hub` | — | `null` | mostra e attiva l'Hub |
 | `hide_hub` | — | `null` | chiude l'Hub nel tray |
@@ -33,6 +33,7 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 | `quit_app` | — | `null` | esce dall'app |
 | `set_preferences` | `{ prefs: Preferences }` | `Preferences` | salva, applica lingua/tema/autostart |
 | `save_secrets` | `{ input: SecretInput }` | `SecretsStatus` | campi vuoti = mantengono il valore |
+| `import_legacy_secrets` | — | `SecretsStatus` | importa su richiesta le chiavi da `%APPDATA%\HWWidget\keys.dat` (versione classica); una chiave DeepSeek `sk-` già valida non viene sovrascritta; avvia la lettura AI |
 | `verify_deepseek` | `{ apiKey, usageToken }` | `DeepSeekVerification` | solo verifica, non salva |
 | `clear_secrets` | — | `SecretsStatus` | cancella tutte le chiavi |
 | `refresh_ai` | — | `null` | avvia lettura in background; evento `ai-updated` |
@@ -65,7 +66,7 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 ### Bootstrap
 ```json
 {
-  "version": "2.2.0",
+  "version": "2.3.0",
   "paths": { "dataDir": "…", "widgetsDir": "…", "secretsFile": "…" },
   "widgets": [WidgetConfig],
   "prefs": Preferences,
@@ -77,9 +78,11 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
   "hudActive": false,
   "autostart": false,
   "updatesEnabled": true,
-  "update": UpdateStatus
+  "update": UpdateStatus,
+  "legacyKeysAvailable": true
 }
 ```
+`legacyKeysAvailable` è `true` se in `%APPDATA%\HWWidget` esiste un `keys.dat` (o `.bak`) leggibile con chiavi importabili; l'Hub mostra il riquadro «Importa dalla versione classica».
 `UpdateStatus` = `{ state: "idle"|"checking"|"available"|"downloading"|"up_to_date"|"error", currentVersion, latestVersion, notes, publishedAt, error, progress, auto }`.
 `WidgetBootstrap` = `{ config, snapshot, history, ai, language, hudActive, backdropApplied }`. `hudActive` nel Bootstrap dell'Hub è il riepilogo; lo stato HUD effettivo di ogni widget è `config.clickThrough` (come `WidgetConfig.ClickThrough` classico).
 
@@ -87,7 +90,11 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 Campi: `schema`, `id`, `name`, `hasPosition`, `monitor`, `offsetX`, `offsetY`, `width`, `height`, `showNetwork`, `showCpu`, `showGpu`, `showRam`, `showDisk`, `showAi`, `showDeepSeek`, `showSecondary`, `showTitle`, `aiProviders`, `aiBudgets`, `order`, `layout` (`rows|cards|tiles|panel|panelgraph`), `graphStyle` (`area|line|bars|step`), `theme` (`system|dark|light`), `backdrop` (`blur|mica|micaalt|acrylic|none`), `panelOpacity`, `textScale`, `rowScale`, `uiScale`, `colors`, `graphWidthScale`, `graphHeightScale`, `graphSeconds`, `intervalSeconds`, `topmost`, `keepOnDesktop`, `locked`, `clickThrough`, `closed`, `softwareRender`.
 
 ### Preferences
-`{ language: "it"|"en", aiRefreshMinutes: 5|15|60|180, autoUpdate: true, autostart, hudHotkey, reduceMotion, theme: "system"|"dark"|"light", accent: "#RRGGBB", uiScale: 0.9|1|1.1|1.25, defaultBackdrop, defaultPanelOpacity }`. `autoUpdate` (default `true`) abilita controllo all'avvio/ogni 6 h, download, verifica e installazione automatica; un vecchio `checkUpdatesStartup` viene ignorato.
+`{ language: "it"|"en", aiRefreshMinutes: 5|15|60|180, autoUpdate: true, autostart, hudHotkey, reduceMotion, theme: "system"|"dark"|"light", accent: "#RRGGBB", uiScale: 0.9|1|1.1|1.25, defaultBackdrop, defaultPanelOpacity, legacyKeysImported: false, lockedCleared: false }`. `autoUpdate` (default `true`) abilita controllo all'avvio/ogni 6 h, download, verifica e installazione automatica; un vecchio `checkUpdatesStartup` viene ignorato. `legacyKeysImported` e `lockedCleared` sono i flag delle migrazioni una-tantum della 2.3.0 (import chiavi classiche; sblocco dei widget ereditati con `locked=true`).
+
+### Migrazioni 2.3.0
+- **Widget**: `convert_legacy` non eredita più `locked`; i widget importati nascono sbloccati. Al primo avvio della 2.3.0 (`lockedCleared=false`) i widget esistenti con `locked=true` vengono sbloccati e salvati; il menu «Blocca posizione e dimensioni» resta disponibile per ribloccare.
+- **Chiavi**: al primo avvio della 2.3.0 (`legacyKeysImported=false`) si tenta la lettura di `%APPDATA%\HWWidget\keys.dat` (poi `.bak`, DPAPI CurrentUser senza entropia); una chiave DeepSeek classica valida (`sk-…`) sostituisce solo una chiave mancante o non `sk-`; il token di utilizzo e le chiavi OpenAI/Anthropic si copiano solo se il campo nuovo è vuoto. Il flag viene salvato anche se non c'è nulla da importare, così la cancellazione dei segreti dall'Hub non fa risuscitare le chiavi classiche.
 
 ### SensorSnapshot
 ```json

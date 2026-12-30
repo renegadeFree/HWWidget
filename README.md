@@ -1,4 +1,4 @@
-# HW Widget Rs 2.2.0
+# HW Widget Rs 2.3.0
 
 Widget di monitoraggio per Windows 11 con materiale Acrylic/Mica, grafici in tempo reale,
 cinque layout fedeli alla versione classica e un nuovo Hub di controllo — «Banco di misura».
@@ -9,10 +9,12 @@ l'implementazione .NET 10/WPF della 2.0.0, che resta nel repository (`src/`, `te
 [`rust/`](rust/README.md)).
 
 - **Ramo**: `fork/hwwidget-next` (la versione classica resta su `main`, tag `v1.2.4`).
-- **Prodotto**: HW Widget Rs 2.2.0 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
+- **Prodotto**: HW Widget Rs 2.3.0 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
 - **Dati**: `%LOCALAPPDATA%\HWWidgetRs`, isolati dalla vecchia HWWidget (override `--data-dir`).
-- **Primo avvio**: se il profilo è nuovo, importa automaticamente i **soli widget** da
-  `%APPDATA%\HWWidget` (colori, layout, posizioni, scala; chiavi, backup e preferenze esclusi).
+- **Primo avvio**: se il profilo è nuovo, importa automaticamente i **widget** da
+  `%APPDATA%\HWWidget` (colori, layout, posizioni, scala; sbloccati) e, sempre una sola
+  volta, le **chiavi** della versione classica se il nuovo profilo non ha una chiave
+  DeepSeek valida (`keys.dat`, DPAPI; backup e preferenze esclusi).
 - **Segreti**: `%LOCALAPPDATA%\HWWidgetRs\secrets.dat` (`HWR1` + DPAPI CurrentUser + entropia),
   nessun backup, mai restituiti alla UI.
 - **Documentazione**: [rust/README.md](rust/README.md) · [piano](docs/REWRITE/00_PIANO.md) ·
@@ -31,11 +33,14 @@ l'implementazione .NET 10/WPF della 2.0.0, che resta nel repository (`src/`, `te
 3. Avvia `HWWidgetRs.exe`. Serve Windows 10/11 x64 con WebView2 Runtime (presente su Windows 11).
 
 Al primo avvio con profilo nuovo i widget della classica presenti in `%APPDATA%\HWWidget`
-vengono importati automaticamente: stessa disposizione sul monitor, stessi colori, layout,
-scala e grafici. Un profilo già esistente non viene mai sovrascritto; per riimportare a mano
-usare `--import-legacy [--force]`.
+vengono importati automaticamente (sbloccati): stessa disposizione sul monitor, stessi
+colori, layout, scala e grafici. Un profilo già esistente non viene mai sovrascritto; per
+riimportare a mano usare `--import-legacy [--force]`. Dalla 2.3.0, una sola volta, se il
+profilo non ha una chiave DeepSeek valida viene importata quella `sk-…` della versione
+classica: il **Saldo** torna visibile senza reinserire nulla. In alternativa (o per
+reimportare) **Hub → AI & provider → «Importa dalla versione classica»**.
 
-## Cosa c'è nella 2.2.0
+## Cosa c'è nella 2.3.0
 
 | Area | Cosa fa |
 |---|---|
@@ -43,8 +48,8 @@ usare `--import-legacy [--force]`.
 | Layout | Righe compatte, Card per elemento, Tessere, Pannello, Pannello + grafici |
 | Fedeltà classica | angoli arrotondati DWM + Acrylic legacy con tint; nessun bordo quadro; colori personalizzati solo in Pannello/Pannello+grafici; i grafici si dividono lo spazio extra al ridimensionamento (`_extraGraph`); posizione salvata come monitor + offset |
 | Hub | «Banco di misura»: Plancia, Widget (editor con palco 1:1), Aggiungi, Aspetto, AI & provider, Impostazioni; tema chiaro/scuro, accento, scala, lingua IT/EN |
-| Widget | drag, ridimensionamento dai bordi/angoli (7 px) o dalla maniglia, adatta altezza, menu contestuale con «Blocca posizione e dimensioni», Posizione (sempre in primo piano, tieni sul desktop, reimposta), tema, materiali, opacità, scala, colori, popup dettagli |
-| AI | DeepSeek (saldo ufficiale + token/uso/costi/giorno), OpenAI/Anthropic costi mese/settimana, token dai log CLI Codex/Claude, budget per provider |
+| Widget | drag, ridimensionamento dai bordi/angoli (fino a 10 px, con freccia di sistema e lato/angolo acceso) o dalla maniglia, adatta altezza, menu contestuale con «Blocca posizione e dimensioni», Posizione (sempre in primo piano, tieni sul desktop, reimposta), tema, materiali, opacità, scala, colori, popup dettagli |
+| AI | DeepSeek (saldo ufficiale + token/uso/costi/giorno), OpenAI/Anthropic costi mese/settimana, token dai log CLI Codex/Claude, budget per provider; import una-tantum delle chiavi della versione classica e pulsante nell'Hub |
 | Shell | tray, doppio clic Hub, hotkey HUD `Ctrl+Alt+H` (fallback `Ctrl+Shift+H`), avvio con Windows, click-through/HUD per widget, **aggiornamenti automatici firmati** |
 | Sicurezza | WebView solo asset locali con CSP; HTTPS fisso nel backend; DPAPI; risposte max 4 MB; nessun dump di segreti; aggiornamenti verificati con SHA-256 + firma ECDSA P-256 |
 
@@ -89,7 +94,7 @@ HWWidgetRs.exe --version
 
 - Avvio normale: tray + widget configurati. Clic sinistro sul tray: mostra/nascondi; doppio clic: Hub; tasto destro: menu (Hub, mostra/nascondi, HUD, esci).
 - `--hub` apre l'Hub (anche nell'istanza già attiva tramite single-instance).
-- `--import-legacy` importa **solo i widget** da `%APPDATA%\HWWidget`; non copia chiavi, backup o profili. `--force` sovrascrive.
+- `--import-legacy` importa **solo i widget** da `%APPDATA%\HWWidget` (sbloccati); non copia chiavi, backup o profili. `--force` sovrascrive. Le chiavi sono gestite dalla migrazione una-tantum e dal pulsante nell'Hub.
 - `--data-dir` isola dati e istanza (utile per profili separati e test).
 - `--selftest` esegue 13 controlli offline in una cartella temporanea rimossa al termine.
 - HUD/clic attraverso: lo stato vive in ogni widget (`clickThrough`), come nella classica. `Ctrl+Alt+H` (o `Ctrl+Shift+H`) inverte tutti i widget aperti; il tray imposta tutti; il menu contestuale del widget toggla solo quel widget.
@@ -97,8 +102,8 @@ HWWidgetRs.exe --version
 ## Note, differenze e limiti dichiarati
 
 - **WebView2** è un prerequisito runtime (presente su Windows 11); gli asset UI sono locali, con CSP `default-src 'self'` e nessuna rete dal frontend.
-- **Segreti**: nuovo formato `HWR1`, nessuna migrazione automatica delle chiavi dalla vecchia app; il token di utilizzo DeepSeek si incolla a mano in **Hub → AI & provider** e viene verificato fail-closed.
-- **Widget e menu**: i widget usano `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` come la classica; il menu contestuale si apre col tasto destro (voci: Porta in primo piano, Adatta altezza, Blocca posizione e dimensioni, Layout, Grafica, Tema, Posizione, HUD, Apri Hub, Chiudi widget) e si usa col mouse; `Esc`/tastiera non raggiungono la finestra del widget. L'Hub resta una finestra normale.
+- **Segreti**: nuovo formato `HWR1`; dalla 2.3.0 le chiavi della versione classica si importano una sola volta all'avvio se il nuovo profilo non ha una chiave DeepSeek `sk-` valida, oppure su richiesta da **Hub → AI & provider** («Importa dalla versione classica»). Una chiave nuova valida non viene mai sovrascritta; il token di utilizzo attuale resta; il file classico non viene modificato.
+- **Widget e menu**: i widget usano `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` come la classica; il menu contestuale si apre col tasto destro (voci: Porta in primo piano, Adatta altezza, Blocca posizione e dimensioni, Layout, Grafica, Tema, Posizione, HUD, Apri Hub, Chiudi widget) e si usa col mouse; `Esc`/tastiera non raggiungono la finestra del widget. L'Hub resta una finestra normale. I widget nascono **sbloccati** (anche quelli importati dalla classica); il resize dai bordi funziona da sbloccati: il cursore diventa la freccia di ridimensionamento (cornice nativa Tauri sui primi 4 px, gestione JS fino a 10 px) e il lato/angolo puntato si accende.
 - **Bordo accento**: quando un click dà il focus alla WebView2 (pur senza attivare la finestra), Windows può disegnare il sottile bordo accento (arancione su questo PC) lungo il perimetro arrotondato; non è il vecchio rettangolo Acrylic dietro gli angoli. In HUD/clic attraverso il bordo non compare.
 - **`keepOnDesktop`/Win+D** è applicato: con «Tieni sul desktop (Win+D)» il widget resta visibile sopra il desktop quando si preme Win+D (owner = shell del desktop, come la classica). Posizione (monitor + offset area di lavoro) e dimensioni sono persistenti; il ripristino multi-monitor è verificato.
 - **GPU**: solo NVIDIA via NVML; su AMD/Intel la sezione GPU mostra `n/d`.
@@ -111,13 +116,13 @@ HWWidgetRs.exe --version
 
 - Chiavi e token stanno solo in `secrets.dat` (DPAPI CurrentUser + entropia); nessun `.bak`, nessuna copia in chiaro, mai restituiti al frontend (solo flag di presenza).
 - La WebView2 renderizza **solo** asset locali (`rust/ui/`); tutte le richieste di rete sono nel backend Rust verso endpoint fissi HTTPS, senza redirect automatici.
-- `--import-legacy` e l'auto-import al primo avvio copiano solo i JSON dei widget; chiavi e profili della vecchia app non vengono toccati.
+- `--import-legacy` e l'auto-import al primo avvio copiano solo i JSON dei widget; le chiavi classiche si leggono solo per la migrazione una-tantum o su richiesta esplicita (DeepSeek, token di utilizzo, OpenAI, Anthropic), il file classico non viene mai modificato e gli altri file della vecchia app non vengono toccati.
 - Limite dichiarato: DPAPI e ACL non isolano da malware che gira nello stesso account. Dettagli e rischi residui in [SECURITY.md](SECURITY.md) e [docs/REWRITE/05_SICUREZZA.md](docs/REWRITE/05_SICUREZZA.md).
 
 ## Struttura
 
 ```text
-rust/                     applicazione 2.2.0 (Rust + Tauri 2)
+rust/                     applicazione 2.3.0 (Rust + Tauri 2)
   src-tauri/              backend Rust (sensori, AI, store, finestre, DWM, selftest)
   ui/                     Hub «Banco di misura» + widget + renderer condiviso
   build.ps1               check / test / build / selftest / dist

@@ -1195,6 +1195,25 @@ body.wv-doc {
   display: none !important;
 }
 
+/* Indicatore di ridimensionamento: il lato o l'angolo puntato si accende.
+   Il cursore a freccia è quello di sistema (cornice nativa Tauri + JS sui bordi). */
+.wv-root[data-resize-edge]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 45;
+}
+.wv-root[data-resize-edge="n"]::after { box-shadow: inset 0 3px 0 0 var(--wv-focus); }
+.wv-root[data-resize-edge="s"]::after { box-shadow: inset 0 -3px 0 0 var(--wv-focus); }
+.wv-root[data-resize-edge="w"]::after { box-shadow: inset 3px 0 0 0 var(--wv-focus); }
+.wv-root[data-resize-edge="e"]::after { box-shadow: inset -3px 0 0 0 var(--wv-focus); }
+.wv-root[data-resize-edge="nw"]::after { box-shadow: inset 3px 0 0 0 var(--wv-focus), inset 0 3px 0 0 var(--wv-focus); }
+.wv-root[data-resize-edge="ne"]::after { box-shadow: inset -3px 0 0 0 var(--wv-focus), inset 0 3px 0 0 var(--wv-focus); }
+.wv-root[data-resize-edge="sw"]::after { box-shadow: inset 3px 0 0 0 var(--wv-focus), inset 0 -3px 0 0 var(--wv-focus); }
+.wv-root[data-resize-edge="se"]::after { box-shadow: inset -3px 0 0 0 var(--wv-focus), inset 0 -3px 0 0 var(--wv-focus); }
+
 /* HUD / modalità clic-through: niente hover né cursore interattivo */
 
 .wv-root.hud,

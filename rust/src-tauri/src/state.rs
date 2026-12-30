@@ -5,9 +5,10 @@ use crate::ai::AiSnapshot;
 use crate::autostart;
 use crate::model::WidgetConfig;
 use crate::paths::AppPaths;
+use crate::secrets;
 use crate::sensors::{SensorEngine, SensorSnapshot};
 use crate::store::{self, Preferences};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime};
@@ -28,6 +29,8 @@ pub struct AppState {
     pub widgets_hidden: Arc<AtomicBool>,
     pub save_throttle: Arc<Mutex<HashMap<String, Instant>>>,
     pub backdrop_applied: Arc<Mutex<HashMap<String, bool>>>,
+    /// Widget con un salvataggio differito in attesa (throttle di `Moved`/`Resized`).
+    pub save_pending: Arc<Mutex<HashSet<String>>>,
     pub update: Arc<Mutex<crate::update::UpdateStatus>>,
     pub update_busy: Arc<AtomicBool>,
 }
@@ -53,8 +56,41 @@ impl AppState {
         // Sincronizza l'avvio con Windows con lo stato reale del registro.
         prefs.autostart = autostart::is_enabled();
 
+        // Migrazioni una-tantum della 2.3.0.
+        // (1) I widget importati dalla classica nascevano con `locked=true`: l'utente non
+        //     poteva ridimensionarli. Al primo avvio della 2.3.0 li sblocchiamo; il menu
+        //     contestuale «Blocca posizione e dimensioni» resta disponibile.
+        if !prefs.locked_cleared {
+            for w in widgets.iter_mut() {
+                if w.locked {
+                    w.locked = false;
+                    if let Err(e) = store::save_widget(&paths, w) {
+                        warnings.push(format!("sblocco widget {} non salvato: {e}", w.id));
+                    }
+                }
+            }
+            prefs.locked_cleared = true;
+            if let Err(e) = store::save_preferences(&paths, &prefs) {
+                warnings.push(format!("preferenze di migrazione non salvate: {e}"));
+            }
+        }
+        // (2) Se il nuovo profilo non ha una chiave DeepSeek valida, importa quella della
+        //     versione classica (se valida). Una sola volta: cancellare poi i segreti
+        //     dall'Hub non li fa risuscitare; l'import manuale resta nel Hub → AI.
+        if !prefs.legacy_keys_imported {
+            match secrets::migrate_legacy_keys(&paths) {
+                Ok(_) => {
+                    prefs.legacy_keys_imported = true;
+                    if let Err(e) = store::save_preferences(&paths, &prefs) {
+                        warnings.push(format!("preferenze di migrazione non salvate: {e}"));
+                    }
+                }
+                Err(e) => warnings.push(format!("import chiavi dalla versione classica non riuscito: {e}")),
+            }
+        }
+
         // Primo avvio: eredita i soli widget della HWWidget classica (%APPDATA%\HWWidget),
-        // come la versione precedente installata. Chiavi e segreti non vengono mai letti.
+        // come la versione precedente installata. Le chiavi classiche sono gestite sopra.
         if widgets.is_empty() && fresh_profile {
             if let Ok(report) = store::import_legacy(&paths, None, false) {
                 if report.imported > 0 {
@@ -93,6 +129,7 @@ impl AppState {
             widgets_hidden: Arc::new(AtomicBool::new(false)),
             save_throttle: Arc::new(Mutex::new(HashMap::new())),
             backdrop_applied: Arc::new(Mutex::new(HashMap::new())),
+            save_pending: Arc::new(Mutex::new(HashSet::new())),
             update: Arc::new(Mutex::new(crate::update::UpdateStatus {
                 current_version: crate::paths::APP_VERSION.into(),
                 state: "idle".into(),

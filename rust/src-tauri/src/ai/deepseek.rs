@@ -1288,7 +1288,7 @@ mod tests {
         assert!(msg.contains("sk-"), "{msg}");
         assert!(msg.contains("non sembra una API key"), "{msg}");
         // Una chiave con il formato giusto ma rifiutata resta generica.
-        let msg = balance_failure("sk-0123456789abcdef0123456789abcdef", &rejected);
+        let msg = balance_failure("sk-finta-formato-valido-0001", &rejected);
         assert_eq!(msg, BALANCE_UNAUTHORIZED_MESSAGE);
         // Errori non di autenticazione non vengono scambiati per un problema di formato.
         let rate = http::HttpResult {

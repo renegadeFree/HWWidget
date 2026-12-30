@@ -39,6 +39,10 @@ pub struct Preferences {
     pub ui_scale: f64,
     pub default_backdrop: String,
     pub default_panel_opacity: f64,
+    /// Migrazioni una-tantum della 2.3.0: chiavi importate dalla versione classica e
+    /// widget sbloccati (i widget importati dalla classica erano `locked=true`).
+    pub legacy_keys_imported: bool,
+    pub locked_cleared: bool,
 }
 
 impl Default for Preferences {
@@ -55,6 +59,8 @@ impl Default for Preferences {
             ui_scale: 1.0,
             default_backdrop: "blur".into(),
             default_panel_opacity: 0.45,
+            legacy_keys_imported: false,
+            locked_cleared: false,
         }
     }
 }
@@ -505,7 +511,10 @@ pub fn convert_legacy(old: &serde_json::Value, id: &str) -> Result<WidgetConfig,
         interval_seconds: value_f64(old, &["intervalSeconds", "IntervalSeconds"], 1.0),
         topmost: value_bool(old, &["topmost", "Topmost"], true),
         keep_on_desktop: value_bool(old, &["keepOnDesktop", "KeepOnDesktop"], false),
-        locked: value_bool(old, &["locked", "Locked"], false),
+        // I widget importati dalla classica partono sbloccati (la classica li bloccava
+        // di default e l'utente non trovava il modo di ridimensionarli); «Blocca posizione
+        // e dimensioni» nel menu contestuale resta disponibile.
+        locked: false,
         click_through: value_bool(old, &["clickThrough", "ClickThrough"], false),
         closed: value_bool(old, &["closed", "Closed"], false),
         software_render: value_bool(old, &["softwareRender", "SoftwareRender"], true),
@@ -688,9 +697,24 @@ mod tests {
         });
         let c = convert_legacy(&old, "old-1").unwrap();
         assert_eq!(c.id, "old-1");
+        assert!(!c.locked);
         assert_eq!(c.layout, WidgetLayout::PanelGraph);
         assert!(!c.show_network && c.show_cpu && !c.show_gpu);
         assert_eq!(c.graph_seconds, 120);
         assert_eq!(c.elements(), vec!["cpu"]);
+    }
+
+    #[test]
+    fn legacy_locked_is_not_inherited() {
+        let old = serde_json::json!({ "name": "Bloccato", "locked": true, "Locked": true });
+        assert!(!convert_legacy(&old, "w").unwrap().locked);
+    }
+
+    #[test]
+    fn one_time_migration_flags_default_off_and_roundtrip() {
+        let p = Preferences::default();
+        assert!(!p.legacy_keys_imported && !p.locked_cleared);
+        let old: Preferences = serde_json::from_str(r#"{"language":"it"}"#).unwrap();
+        assert!(!old.legacy_keys_imported && !old.locked_cleared);
     }
 }

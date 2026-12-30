@@ -115,6 +115,17 @@ fn spawn_sensor_thread(app: AppHandle, state: AppState) {
         });
 }
 
+fn persist_widget(app: &AppHandle, state: &AppState, id: &str) {
+    let Some(cfg) = state.widget(id) else { return };
+    if let Ok(saved) = store::save_widget(&state.paths, &cfg) {
+        state.update_widget_in_memory(saved.clone());
+        let _ = app.emit("widget-config", &saved);
+        if let Ok(list) = state.widgets.lock() {
+            let _ = app.emit("widgets-changed", &*list);
+        }
+    }
+}
+
 fn save_throttled(app: &AppHandle, state: &AppState, cfg: &WidgetConfig) {
     let now = Instant::now();
     let due = {
@@ -130,16 +141,33 @@ fn save_throttled(app: &AppHandle, state: &AppState, cfg: &WidgetConfig) {
         }
         due
     };
-    if !due {
+    if due {
+        persist_widget(app, state, &cfg.id);
         return;
     }
-    if let Ok(saved) = store::save_widget(&state.paths, cfg) {
-        state.update_widget_in_memory(saved.clone());
-        let _ = app.emit("widget-config", &saved);
-        if let Ok(list) = state.widgets.lock() {
-            let _ = app.emit("widgets-changed", &*list);
-        }
+    // Evento dentro la finestra di throttle (es. resize nativo in più passi): pianifica
+    // un salvataggio differito dell'ultimo stato in memoria, così la misura finale
+    // scelta dall'utente non va persa.
+    let scheduled = state
+        .save_pending
+        .lock()
+        .map(|mut pending| pending.insert(cfg.id.clone()))
+        .unwrap_or(false);
+    if !scheduled {
+        return;
     }
+    let app = app.clone();
+    let state = state.clone();
+    let id = cfg.id.clone();
+    let _ = std::thread::Builder::new()
+        .name("hwwidget-save".into())
+        .spawn(move || {
+            std::thread::sleep(Duration::from_millis(380));
+            if let Ok(mut pending) = state.save_pending.lock() {
+                pending.remove(&id);
+            }
+            persist_widget(&app, &state, &id);
+        });
 }
 
 fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
@@ -331,6 +359,7 @@ fn main() {
             commands::quit_app,
             commands::set_preferences,
             commands::save_secrets,
+            commands::import_legacy_secrets,
             commands::verify_deepseek,
             commands::clear_secrets,
             commands::refresh_ai,

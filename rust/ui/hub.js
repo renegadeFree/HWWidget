@@ -280,6 +280,7 @@ const state = {
   widgets: [],
   prefs: clone(DEFAULT_PREFS),
   secrets: { ...DEFAULT_SECRETS },
+  legacyKeysAvailable: false,
   snapshot: null,
   history: emptyHistory(),
   ai: {},
@@ -1506,6 +1507,7 @@ function applyBootstrap(data) {
   state.widgets = Array.isArray(d.widgets) ? d.widgets : [];
   state.prefs = normalizePrefs(d.prefs);
   state.secrets = normalizeSecrets(d.secrets);
+  state.legacyKeysAvailable = !!d.legacyKeysAvailable;
   state.snapshot = d.snapshot && typeof d.snapshot === 'object' ? d.snapshot : null;
   state.history = normalizeHistory(d.history);
   state.ai = d.ai && typeof d.ai === 'object' ? d.ai : {};
@@ -3920,6 +3922,12 @@ Object.assign(STR, {
   'ai.exprCopied': ['Espressione copiata negli appunti (non è un segreto).', 'Expression copied to the clipboard (not a secret).'],
   'ai.exprError': ['Copia non riuscita: {msg}', 'Copy failed: {msg}'],
   'ai.exprNote': ['Copia solo l’espressione: il valore del token non viene mai copiato né mostrato dall’Hub.', 'Copy only the expression: the token value is never copied or shown by the Hub.'],
+  'ai.legacyTitle': ['Chiavi dalla versione classica', 'Keys from the classic version'],
+  'ai.legacyBody': ['La vecchia HWWidget ha salvato sul tuo PC delle chiavi API (DeepSeek, OpenAI, Anthropic). Importale per usare la chiave DeepSeek valida e leggere il saldo: una chiave «sk-» presente sostituisce una chiave mancante o non valida; il token di utilizzo attuale viene mantenuto.', 'The old HWWidget saved API keys (DeepSeek, OpenAI, Anthropic) on your PC. Import them to use the valid DeepSeek key and read the balance: an existing “sk-” key replaces a missing or invalid key; the current usage token is kept.'],
+  'ai.legacyButton': ['Importa dalla versione classica', 'Import from the classic version'],
+  'ai.legacyBusy': ['Importazione…', 'Importing…'],
+  'ai.legacyImported': ['Chiavi importate dalla versione classica. Lettura dei dati AI in corso…', 'Keys imported from the classic version. Reading AI data…'],
+  'ai.legacyError': ['Importazione non riuscita: {msg}', 'Import failed: {msg}'],
   'ai.verifySave': ['Verifica e salva', 'Verify and save'],
   'ai.verifying': ['Verifica in corso…', 'Verifying…'],
   'ai.saving': ['Salvataggio…', 'Saving…'],
@@ -4061,6 +4069,16 @@ function aiDangerHtml() {
     <span class="field-help">${esc(t('ai.clearHelp'))}</span>
   </div>`;
 }
+function aiLegacyImportHtml() {
+  if (!state.legacyKeysAvailable) return '';
+  return `<div class="callout callout-info legacy-import" id="aiLegacyBox">
+    ${icon('key')}
+    <div class="legacy-import-body">
+      <div><strong>${esc(t('ai.legacyTitle'))}</strong> ${esc(t('ai.legacyBody'))}</div>
+      <div><button type="button" class="btn btn-secondary btn-sm" data-action="ai-import-legacy" id="aiLegacyBtn">${icon('download')}<span class="btn-label">${esc(t('ai.legacyButton'))}</span></button></div>
+    </div>
+  </div>`;
+}
 function aiFormHtml(provider) {
   const s = state.secrets || {};
   const result = state.aiResult && state.aiResult.provider === provider ? state.aiResult : null;
@@ -4070,6 +4088,7 @@ function aiFormHtml(provider) {
     return `
       ${secretFieldHtml({ key: 'deepseekApiKey', inputId: 'secDeepseekApiKey', label: t('ai.keyDeepseek'), saved: !!s.deepseekApiKey, helperKey: 'ai.helperKeyDeepseek' })}
       ${secretFieldHtml({ key: 'deepseekUsageToken', inputId: 'secDeepseekUsageToken', label: t('ai.tokenDeepseek'), saved: !!s.deepseekUsageToken, helperKey: 'ai.helperTokenDeepseek' })}
+      ${aiLegacyImportHtml()}
       <div class="callout callout-warn">${icon('warn')}<div>${esc(t('ai.warnToken'))}</div></div>
       <div class="ai-accordion" id="aiHow">
         <button type="button" class="ai-acc-head" data-action="ai-how-toggle" aria-expanded="false" aria-controls="aiHowBody"><span class="acc-title">${esc(t('ai.howTitle'))}</span>${icon('down', 'ai-acc-chevron')}</button>
@@ -4099,6 +4118,7 @@ function aiFormHtml(provider) {
   const isOpenai = provider === 'openai';
   return `
     ${secretFieldHtml({ key: isOpenai ? 'openaiAdminKey' : 'anthropicAdminKey', inputId: isOpenai ? 'secOpenaiAdminKey' : 'secAnthropicAdminKey', label: isOpenai ? t('ai.keyOpenai') : t('ai.keyAnthropic'), saved: !!(isOpenai ? s.openaiAdminKey : s.anthropicAdminKey), helperKey: isOpenai ? 'ai.helperKeyOpenai' : 'ai.helperKeyAnthropic' })}
+    ${aiLegacyImportHtml()}
     <p class="acc-note">${esc(t(isOpenai ? 'ai.helperOpenaiNote' : 'ai.helperAnthropicNote'))}</p>
     <div class="ai-actions">
       <button type="button" class="btn btn-primary" data-action="ai-verify-save">${icon('check')}<span class="btn-label">${esc(t('ai.verifySave'))}</span></button>
@@ -4249,6 +4269,13 @@ function syncAiButtons() {
     refreshBtn.innerHTML = state.aiRefreshing
       ? `${SPINNER}<span class="btn-label">${esc(t('ai.refreshing'))}</span>`
       : `${icon('refresh')}<span class="btn-label">${esc(t('ai.refreshNow'))}</span>`;
+  }
+  const legacyBtn = $('#aiLegacyBtn');
+  if (legacyBtn) {
+    legacyBtn.disabled = busy;
+    legacyBtn.classList.toggle('is-busy', busy && state.aiBusyKind === 'import');
+    if (busy && state.aiBusyKind === 'import') legacyBtn.innerHTML = `${SPINNER}<span class="btn-label">${esc(t('ai.legacyBusy'))}</span>`;
+    else legacyBtn.innerHTML = `${icon('download')}<span class="btn-label">${esc(t('ai.legacyButton'))}</span>`;
   }
 }
 function updateAiReadingsUI() {
@@ -4509,6 +4536,31 @@ async function aiSaveOnly() {
     showToast(okMsg, { kind: 'ok' });
   } catch (err) {
     const msg = t('ai.saveError', { msg: errText(err) });
+    setAiResult('error', msg);
+    showToast(msg, { kind: 'error' });
+  } finally {
+    state.aiBusy = false;
+    state.aiBusyKind = '';
+    syncAiButtons();
+  }
+}
+
+async function aiImportLegacy() {
+  if (state.aiBusy || state.route.name !== 'ai') return;
+  state.aiBusy = true;
+  state.aiBusyKind = 'import';
+  syncAiButtons();
+  try {
+    const status = await invoke('import_legacy_secrets');
+    state.secrets = normalizeSecrets(status);
+    clearAiFields();
+    clearSecretErrors();
+    const msg = t('ai.legacyImported');
+    setAiResult('ok', msg);
+    showToast(msg, { kind: 'ok' });
+    refreshAiDynamic();
+  } catch (err) {
+    const msg = t('ai.legacyError', { msg: errText(err) });
     setAiResult('error', msg);
     showToast(msg, { kind: 'error' });
   } finally {
@@ -5390,6 +5442,7 @@ function handleAction(action, el) {
     case 'ai-eye': toggleSecretVisibility(el.dataset.target, el); break;
     case 'ai-verify-save': aiVerifySave(); break;
     case 'ai-save': aiSaveOnly(); break;
+    case 'ai-import-legacy': aiImportLegacy(); break;
     case 'ai-clear':
     case 'ai-clear-all': clearAllKeys(); break;
     case 'ai-refresh': refreshAiNow(); break;

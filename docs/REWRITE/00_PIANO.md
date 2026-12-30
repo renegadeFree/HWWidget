@@ -68,8 +68,8 @@
 - **IA**: un solo punto di verità; i widget e l'Hub leggono lo stesso renderer; niente iframe annidati né duplicazioni.
 - **Localizzazione**: Italiano + English per le voci nuove; i testi storici del widget restano in italiano (come l'originale per le voci nuove). Preferenza `language` in `preferences.json`.
 - **Preferenze globali**: tema, accento, scala UI, materiale/opacità predefiniti dei nuovi widget, riduzione animazioni, lingua, intervallo AI, autostart, hotkey.
-- **Sicurezza**: restano i vincoli dell'originale (HTTPS fisso, no redirect, max 4 MB, timeout 20 s, nessun header auth su host diversi, nessun log di segreti/corpi, nessuna telemetria, solo `platform.deepseek.com` aperto nel browser di sistema). I segreti usano un nuovo file `HWR1` + entropia applicativa: **non** si importano le chiavi della vecchia app (isolamento deliberato); i soli widget si importano con `--import-legacy` o automaticamente al primo avvio su profilo nuovo.
-- **Aggiornamenti**: canale spento in questa build; la pagina Impostazioni lo dichiara. Nessun auto-update non firmato.
+- **Sicurezza**: restano i vincoli dell'originale (HTTPS fisso, no redirect, max 4 MB, timeout 20 s, nessun header auth su host diversi, nessun log di segreti/corpi, nessuna telemetria, solo `platform.deepseek.com` aperto nel browser di sistema). I segreti del nuovo profilo usano `HWR1` + entropia applicativa; dalla 2.3.0 le chiavi della versione classica (`keys.dat`, DPAPI CurrentUser senza entropia) si importano una sola volta all'avvio se il nuovo profilo non ha una chiave `sk-` valida, oppure su richiesta esplicita dall'Hub; i widget si importano con `--import-legacy` o automaticamente al primo avvio su profilo nuovo.
+- **Aggiornamenti**: automatici e firmati (GitHub Releases, verifica ECDSA P-256 + SHA-256, riavvio); canale attivo dalla 2.2.0, disattivabile da Hub → Impostazioni.
 
 ## 5. Piano di esecuzione (fasi)
 

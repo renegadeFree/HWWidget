@@ -1,5 +1,7 @@
 //! Segreti AI: file cifrato con DPAPI CurrentUser + entropia applicativa.
 //! Nessun backup, nessuna copia in chiaro, nessun valore restituito all'interfaccia.
+//! Qui vive anche la migrazione una-tantum delle chiavi dalla HWWidget classica
+//! (`%APPDATA%\HWWidget\keys.dat`, DPAPI CurrentUser senza entropia).
 
 use crate::paths::AppPaths;
 use serde::{Deserialize, Serialize};
@@ -11,7 +13,7 @@ const MAGIC: &[u8; 4] = b"HWR1";
 const ENTROPY: &[u8] = b"HWWidgetRs.DPAPI.v1";
 const MAX_SECRET_FILE: u64 = 128 * 1024;
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AiSecrets {
     pub deepseek_api_key: String,
@@ -195,6 +197,52 @@ mod dpapi {
         unsafe { LocalFree(out.pb_data as *mut c_void) };
         Ok(result)
     }
+
+    /// La versione classica cifra con DPAPI senza entropia (`pOptionalEntropy = null`).
+    pub fn unprotect_no_entropy(cipher: &[u8]) -> Result<Vec<u8>, String> {
+        let input = blob(cipher);
+        let mut out = DataBlob { cb_data: 0, pb_data: ptr::null_mut() };
+        let ok = unsafe {
+            CryptUnprotectData(
+                &input,
+                ptr::null_mut(),
+                ptr::null(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut out,
+            )
+        };
+        if ok == 0 {
+            return Err("decifratura DPAPI non riuscita".into());
+        }
+        let result = unsafe { std::slice::from_raw_parts(out.pb_data, out.cb_data as usize) }.to_vec();
+        unsafe { LocalFree(out.pb_data as *mut c_void) };
+        Ok(result)
+    }
+
+    #[cfg(test)]
+    pub fn protect_no_entropy(plain: &[u8]) -> Result<Vec<u8>, String> {
+        let input = blob(plain);
+        let mut out = DataBlob { cb_data: 0, pb_data: ptr::null_mut() };
+        let ok = unsafe {
+            CryptProtectData(
+                &input,
+                ptr::null(),
+                ptr::null(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut out,
+            )
+        };
+        if ok == 0 {
+            return Err("cifratura DPAPI non riuscita".into());
+        }
+        let result = unsafe { std::slice::from_raw_parts(out.pb_data, out.cb_data as usize) }.to_vec();
+        unsafe { LocalFree(out.pb_data as *mut c_void) };
+        Ok(result)
+    }
 }
 
 #[cfg(not(windows))]
@@ -204,6 +252,13 @@ mod dpapi {
     }
     pub fn unprotect(cipher: &[u8], _entropy: &[u8]) -> Result<Vec<u8>, String> {
         Ok(cipher.to_vec())
+    }
+    pub fn unprotect_no_entropy(cipher: &[u8]) -> Result<Vec<u8>, String> {
+        Ok(cipher.to_vec())
+    }
+    #[cfg(test)]
+    pub fn protect_no_entropy(plain: &[u8]) -> Result<Vec<u8>, String> {
+        Ok(plain.to_vec())
     }
 }
 
@@ -265,6 +320,90 @@ pub fn clear_secrets(paths: &AppPaths) -> Result<(), String> {
         fs::remove_file(path).map_err(|e| format!("rimozione segreti non riuscita: {e}"))?;
     }
     Ok(())
+}
+
+/// Campi di `keys.dat` della HWWidget classica (PascalCase; accettiamo anche camelCase).
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct LegacyKeys {
+    #[serde(rename = "DeepSeek", alias = "deepseek")]
+    deepseek: String,
+    #[serde(rename = "DeepSeekUsage", alias = "deepseekUsage")]
+    deepseek_usage: String,
+    #[serde(rename = "OpenAi", alias = "openAi", alias = "openai")]
+    openai: String,
+    #[serde(rename = "Anthropic", alias = "anthropic")]
+    anthropic: String,
+}
+
+impl LegacyKeys {
+    fn into_secrets(self) -> AiSecrets {
+        AiSecrets {
+            deepseek_api_key: normalize_secret(&self.deepseek),
+            deepseek_usage_token: normalize_token(&self.deepseek_usage),
+            openai_admin_key: normalize_secret(&self.openai),
+            anthropic_admin_key: normalize_secret(&self.anthropic),
+        }
+    }
+}
+
+/// Legge le chiavi dalla versione classica in una cartella dati (per i test e per
+/// `%APPDATA%\HWWidget`). Prova `keys.dat`, poi `.bak`; file mancante o illeggibile → None.
+pub fn load_legacy_keys_from(dir: &Path) -> Option<AiSecrets> {
+    for name in ["keys.dat", "keys.dat.bak"] {
+        let path = dir.join(name);
+        let Ok(bytes) = read_limited(&path, MAX_SECRET_FILE) else { continue };
+        let Ok(plain) = dpapi::unprotect_no_entropy(&bytes) else { continue };
+        let Ok(keys) = serde_json::from_slice::<LegacyKeys>(&plain) else { continue };
+        let secrets = keys.into_secrets();
+        if secrets.has_any() {
+            return Some(secrets);
+        }
+    }
+    None
+}
+
+pub fn load_legacy_keys() -> Option<AiSecrets> {
+    load_legacy_keys_from(&crate::store::default_legacy_dir())
+}
+
+/// Ci sono chiavi importabili dalla versione classica?
+pub fn legacy_available() -> bool {
+    load_legacy_keys().is_some()
+}
+
+/// Unisce le chiavi classiche al profilo nuovo senza mai declassare un valore valido:
+/// la chiave API DeepSeek classica sostituisce solo una chiave mancante o non `sk-`;
+/// token/OpenAI/Anthropic si copiano solo se il nuovo campo è vuoto.
+pub fn merge_legacy(current: &AiSecrets, legacy: &AiSecrets) -> AiSecrets {
+    let mut out = current.clone();
+    let classic_key = legacy.deepseek_api_key.trim();
+    if classic_key.starts_with("sk-") && classic_key.len() > 8 && !out.deepseek_api_key.starts_with("sk-") {
+        out.deepseek_api_key = classic_key.to_string();
+    }
+    if out.deepseek_usage_token.is_empty() {
+        out.deepseek_usage_token = legacy.deepseek_usage_token.clone();
+    }
+    if out.openai_admin_key.is_empty() {
+        out.openai_admin_key = legacy.openai_admin_key.clone();
+    }
+    if out.anthropic_admin_key.is_empty() {
+        out.anthropic_admin_key = legacy.anthropic_admin_key.clone();
+    }
+    out.normalize()
+}
+
+/// Migrazione una-tantum all'avvio: copia le chiavi classiche nel nuovo profilo se
+/// presenti. Ritorna `true` se il file dei segreti è stato scritto.
+pub fn migrate_legacy_keys(paths: &AppPaths) -> Result<bool, String> {
+    let Some(legacy) = load_legacy_keys() else { return Ok(false) };
+    let current = load_secrets(paths).unwrap_or_default();
+    let merged = merge_legacy(&current, &legacy);
+    if merged == current {
+        return Ok(false);
+    }
+    save_secrets(paths, &merged)?;
+    Ok(true)
 }
 
 pub fn status(paths: &AppPaths) -> (SecretsStatus, AiSecrets) {
@@ -352,6 +491,62 @@ mod tests {
         assert_eq!(loaded.deepseek_api_key, "sk-test");
         clear_secrets(&paths).unwrap();
         assert!(!paths.secrets_file.exists());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn legacy_merge_replaces_only_missing_or_invalid_deepseek_key() {
+        let current = AiSecrets {
+            deepseek_api_key: "00000000-0000-0000-0000-000000000000".into(),
+            deepseek_usage_token: "tok-nuovo".into(),
+            ..Default::default()
+        };
+        let legacy = AiSecrets {
+            // Chiave fittizia (non esadecimale): non deve somigliare a una chiave reale.
+            deepseek_api_key: "sk-finta-nuova-chiave-0001".into(),
+            deepseek_usage_token: "tok-vecchio".into(),
+            openai_admin_key: "openai-vecchia".into(),
+            ..Default::default()
+        };
+        let merged = merge_legacy(&current, &legacy);
+        assert_eq!(merged.deepseek_api_key, legacy.deepseek_api_key);
+        // Il token nuovo (funzionante) non viene sovrascritto.
+        assert_eq!(merged.deepseek_usage_token, "tok-nuovo");
+        assert_eq!(merged.openai_admin_key, "openai-vecchia");
+
+        // Con una chiave nuova valida si tiene quella.
+        let valid_current = AiSecrets {
+            deepseek_api_key: "sk-nuovachiave".into(),
+            ..Default::default()
+        };
+        assert_eq!(merge_legacy(&valid_current, &legacy).deepseek_api_key, "sk-nuovachiave");
+
+        // Una chiave classica che non è `sk-` non viene importata.
+        let bad_legacy = AiSecrets { deepseek_api_key: "non-una-chiave".into(), ..Default::default() };
+        let empty = AiSecrets::default();
+        assert_eq!(merge_legacy(&empty, &bad_legacy).deepseek_api_key, "");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn legacy_keys_file_uses_entropy_free_dpapi_and_parses_pascal_case() {
+        let dir = std::env::temp_dir().join(format!("hwwidget-legacykeys-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let json = r#"{"DeepSeek":"sk-finta-legacy-chiave-0001","OpenAi":"","Anthropic":"","DeepSeekUsage":"tok-legacy","RefreshMinutes":15,"CheckUpdatesOnStartup":true}"#;
+        let cipher = dpapi::protect_no_entropy(json.as_bytes()).unwrap();
+        fs::write(dir.join("keys.dat"), &cipher).unwrap();
+        // DPAPI con entropia diversa non deve leggere il file classico.
+        assert!(dpapi::unprotect(&cipher, ENTROPY).is_err());
+        let loaded = load_legacy_keys_from(&dir).expect("chiavi classiche leggibili");
+        assert_eq!(loaded.deepseek_api_key, "sk-finta-legacy-chiave-0001");
+        assert_eq!(loaded.deepseek_usage_token, "tok-legacy");
+        assert!(loaded.openai_admin_key.is_empty());
+
+        // File principale corrotto: si usa il .bak come la classica.
+        fs::write(dir.join("keys.dat"), b"rotto").unwrap();
+        fs::write(dir.join("keys.dat.bak"), &cipher).unwrap();
+        assert!(load_legacy_keys_from(&dir).is_some());
         let _ = fs::remove_dir_all(dir);
     }
 }

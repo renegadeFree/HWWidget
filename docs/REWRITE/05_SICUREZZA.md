@@ -10,8 +10,8 @@
 | Risposte enormi o server lento | Limite 4 MB sul corpo; timeout globale 20 s; connessioni chiuse; nessun dump di risposte |
 | Prompt/URL injection dal frontend | `open_external` accetta solo `https://platform.deepseek.com/`; comandi IPC tipizzati; config sanitizzata; CSP `default-src 'self'` |
 | Contenuti remoti nella WebView | Solo asset locali `ui/`; `connect-src` limitato a IPC; nessun caricamento di siti, cookie, WebView sul portale DeepSeek, hook JS |
-| Esecuzione di codice non firmato via update | Aggiornamenti automatici disattivati in questa build (nessun feed/chiave); la UI lo dichiara |
-| Import legacy malevolo | Si leggono solo `settings*.json` nella cartella legacy (max 256 KB, JSON validato e sanitizzato); chiavi, `.bak`, profili WebView non vengono toccati |
+| Esecuzione di codice non firmato via update | Feed fisso GitHub Releases; `update.json` firmato ECDSA P-256 verificato con chiave pubblica incorporata + SHA-256 + dimensione prima della sostituzione; anti-downgrade; URL in allowlist; `autoUpdate` disattivabile; la 2.1.0 non conteneva l'updater |
+| Import legacy malevolo | Si leggono `settings*.json` nella cartella legacy (max 256 KB, JSON validato e sanitizzato) e, per le chiavi, solo `keys.dat`/`.bak` (max 128 KB) decifrabile con DPAPI nello stesso account; il contenuto è parsato come JSON tipizzato e normalizzato; nessun altro file (profili WebView, backup, ecc.) viene toccato |
 | Crash o input estremi | Sanitizzazione config (clamp, finitezza, id, colori, ordini); limiti file (256 KB settings, 64 KB prefs, 128 KB segreti); nessun panic su hardware assente (NVML/fallback) |
 
 ## 2. Segreti
@@ -21,7 +21,7 @@
 - Cancellazione: sovrascrittura del file prima della rimozione; nessun `.bak`.
 - Verso il frontend viaggia solo `SecretsStatus` (presenza/leggibilità); i campi password non vengono precompilati; un campo vuoto mantiene il valore salvato.
 - Verifica DeepSeek: `verify_deepseek` non salva; l'Hub salva solo dopo esito positivo. Il token viene normalizzato (accetta `{"value":"…"}` dalla console).
-- **Differenza voluta** rispetto all'originale: nuovo formato/entropia; le chiavi della vecchia app non vengono importate automaticamente. L'import legacy copia solo i widget.
+- **Import dalla versione classica**: formato nuovo `HWR1` + entropia; le chiavi classiche (`%APPDATA%\HWWidget\keys.dat`, DPAPI CurrentUser **senza** entropia) vengono lette **una sola volta** all'avvio (se il nuovo profilo non ha una chiave `sk-` valida) oppure su richiesta esplicita in **Hub → AI & provider** (`import_legacy_secrets`). Vengono letti solo i quattro campi chiave/token (DeepSeek, token di utilizzo, OpenAI, Anthropic); una chiave DeepSeek classica non `sk-` non viene importata e una chiave nuova valida non viene mai sovrascritta; il token nuovo non viene sostituito. Il flag `legacyKeysImported` in `preferences.json` impedisce che una cancellazione dei segreti dall'Hub faccia risuscitare le chiavi classiche. Il file classico non viene modificato.
 - Limite dichiarato: DPAPI protegge da altri utenti e da copie del file, non da malware che gira nello stesso account Windows.
 
 ## 3. Rete (backend Rust)

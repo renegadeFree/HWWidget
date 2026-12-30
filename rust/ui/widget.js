@@ -190,7 +190,13 @@ function applyHud() {
   document.documentElement.classList.toggle('hud', hud);
   document.documentElement.classList.toggle('reduce-motion', !!state.reduceMotion);
   const root = rootEl();
-  if (root) root.classList.toggle('hud', hud);
+  if (root) {
+    root.classList.toggle('hud', hud);
+    if (hud || (state.config && state.config.locked)) {
+      delete root.dataset.resizeEdge;
+      if (!state.edgeResize) root.style.cursor = '';
+    }
+  }
   if (state.resize) state.resize.hidden = hud || !!(state.config && state.config.locked);
   if (hud) closeMenu(false);
 }
@@ -690,9 +696,12 @@ function beginResize(e) {
   window.addEventListener('pointercancel', onCancel);
 }
 
-// Ridimensionamento dai bordi/angoli della finestra (7 px), come la classica
-// (Root_MouseLeftButtonDown → EdgeAt/StartResize). La maniglia resta un'alternativa.
-const EDGE_Z = 7;
+// Ridimensionamento dai bordi/angoli della finestra (10 px), come la classica
+// (Root_MouseLeftButtonDown → EdgeAt/StartResize). I primi 4 px sono gestiti dalla
+// cornice nativa di Tauri (cursore di sistema + resize nativo), il resto dal JS;
+// la maniglia in basso a destra resta un'alternativa. Quando il puntatore è sui
+// bordi, oltre al cursore a freccia si accende il lato/angolo (data-resize-edge).
+const EDGE_Z = 10;
 
 function edgeMaskAt(x, y) {
   const w = window.innerWidth || 0;
@@ -715,21 +724,38 @@ function edgeCursor(mask) {
   return '';
 }
 
+function edgeName(mask) {
+  const lr = (mask & 1) ? 'w' : (mask & 2) ? 'e' : '';
+  const tb = (mask & 4) ? 'n' : (mask & 8) ? 's' : '';
+  return tb + lr;
+}
+
 function onRootPointerMove(e) {
   const root = rootEl();
   if (!root || state.edgeResize) return;
-  if (isHud() || (state.config && state.config.locked)) { root.style.cursor = ''; return; }
+  if (isHud() || (state.config && state.config.locked)) {
+    root.style.cursor = '';
+    delete root.dataset.resizeEdge;
+    return;
+  }
   const target = e.target;
   if (target && target.closest && target.closest('button, a, input, textarea, select, .wv-menu, .wv-detail')) {
     root.style.cursor = '';
+    delete root.dataset.resizeEdge;
     return;
   }
-  root.style.cursor = edgeCursor(edgeMaskAt(e.clientX, e.clientY));
+  const mask = edgeMaskAt(e.clientX, e.clientY);
+  root.style.cursor = edgeCursor(mask);
+  if (mask) root.dataset.resizeEdge = edgeName(mask);
+  else delete root.dataset.resizeEdge;
 }
 
 function onRootPointerLeave() {
   const root = rootEl();
-  if (root && !state.edgeResize) root.style.cursor = '';
+  if (root && !state.edgeResize) {
+    root.style.cursor = '';
+    delete root.dataset.resizeEdge;
+  }
 }
 
 function onEdgePointerDown(e) {
@@ -747,6 +773,7 @@ function startEdgeResize(e, mask) {
   const root = rootEl();
   if (!root || !invoke) return;
   state.edgeResize = true;
+  delete root.dataset.resizeEdge;
   root.style.cursor = edgeCursor(mask);
   const startW = Math.round(window.innerWidth || (state.config && state.config.width) || 360);
   const startH = Math.round(window.innerHeight || (state.config && state.config.height) || 170);
@@ -821,6 +848,7 @@ function startEdgeResize(e, mask) {
     cleanup();
     state.edgeResize = false;
     root.style.cursor = '';
+    delete root.dataset.resizeEdge;
   };
   const onUp = () => {
     if (!active) return;

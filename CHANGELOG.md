@@ -1,5 +1,52 @@
 # Changelog — HW Widget Next
 
+## 2.3.0 — 30 dicembre 2026
+
+### Aggiunto
+
+- **Import delle chiavi dalla versione classica**: al primo avvio della 2.3.0, se il
+  nuovo profilo non ha una chiave DeepSeek `sk-…` valida, l'app legge una sola volta
+  `%APPDATA%\HWWidget\keys.dat` (poi `.bak`; DPAPI CurrentUser senza entropia) e importa
+  la chiave API classica; il token di utilizzo attuale non viene sostituito, OpenAI e
+  Anthropic si copiano solo se vuoti, una chiave nuova valida non viene mai sovrascritta.
+  In **Hub → AI & provider** compare «Importa dalla versione classica»
+  (`import_legacy_secrets`, `bootstrap.legacyKeysAvailable`). Il file classico non
+  viene modificato. **Risolve il Saldo DeepSeek non visibile**: la chiave valida era
+  nella versione classica, mentre nel nuovo profilo c'era un UUID scambiato per API key.
+- **Indicatore di ridimensionamento**: con il widget sbloccato, sui bordi/angoli il
+  cursore diventa la freccia di ridimensionamento (cornice nativa Tauri sui primi 4 px,
+  gestione JS fino a 10 px) e il lato/angolo puntato si accende di 3 px con il colore
+  accento; la maniglia in basso a destra resta disponibile.
+
+### Corretto
+
+- **Widget non ridimensionabili**: i widget importati dalla classica nascevano con
+  `locked=true` e non c'era alcun indizio del blocco. Ora l'import legacy li crea
+  **sbloccati** e al primo avvio della 2.3.0 i widget bloccati esistenti vengono
+  sbloccati una volta (flag `lockedCleared`); «Blocca posizione e dimensioni» resta nel
+  menu contestuale per ribloccare.
+- **Misura finale persa durante il resize**: `save_throttled` scartava gli eventi
+  `Resized`/`Moved` dentro la finestra di 350 ms (config salvata 331×580 per una finestra
+  396×580). Ora, se un evento arriva dentro il throttle, viene pianificato un salvataggio
+  differito dell'ultimo stato in memoria; la misura scelta dall'utente è persistita.
+- **Contenuto che non riempiva l'altezza allargando**: il calcolo `fit` si fermava al
+  primo valore che entrava, lasciando ~36 px vuoti a 396 px di larghezza. Ora cerca la
+  scala più grande che entra (come `Rebuild` classico, correggendo sul contenuto
+  misurato); lo spazio extra continua ad andare ai grafici (`--wv-extra`).
+- **Ridimensionamento dai lati sinistro/superiore**: `resize_widget` applicava `x`/`y`
+  solo se forniti entrambi; il drag JS da sinistra/sopra non spostava la finestra e si
+  interrompeva uscendo dal bordo. Ora accetta anche un solo asse e il bordo opposto
+  resta fermo.
+
+### Verifiche
+
+- 61 test Rust (4 nuovi: merge chiavi classiche, lettura `keys.dat` DPAPI senza entropia
+  con fallback `.bak`, `locked` non ereditato, flag di migrazione) + selftest 13/13.
+- Profilo reale copiato: migrazione automatica (`legacyKeysImported`, `lockedCleared`),
+  widget sbloccati, DeepSeek **Saldo $15,73** (era `n/d`), resize nativo e da bordo JS
+  con contenuto che si riadatta e config salvata coerente. Dettagli in
+  [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
+
 ## 2.2.0 — 30 dicembre 2026
 
 ### Aggiunto

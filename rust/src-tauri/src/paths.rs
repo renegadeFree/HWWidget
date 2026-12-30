@@ -117,7 +117,7 @@ pub fn help_text() -> String {
     format!(
         "{APP_NAME} {APP_VERSION} — widget di monitoraggio per Windows 11\n\n\
 Uso:\n  HWWidgetRs.exe [--hub] [--data-dir <cartella>]\n  HWWidgetRs.exe --import-legacy [--legacy-dir <cartella>] [--force] [--data-dir <cartella>]\n  HWWidgetRs.exe --version\n  HWWidgetRs.exe --selftest      diagnostica offline, senza rete/chiavi\n\n\
-Note:\n  - dati e segreti: %LOCALAPPDATA%\\{DATA_DIR_NAME} (isolati dalla vecchia app)\n  - --import-legacy copia SOLO i widget da %APPDATA%\\HWWidget; chiavi/token non vengono toccati\n  - istanza singola per cartella dati; --hub apre l'Hub nell'istanza attiva\n  - aggiornamenti automatici disattivati in questa build (nessun feed firmato)\n"
+Note:\n  - dati e segreti: %LOCALAPPDATA%\\{DATA_DIR_NAME} (isolati dalla vecchia app)\n  - --import-legacy copia i widget da %APPDATA%\\HWWidget (sbloccati); le chiavi classiche\n    vengono importate una sola volta all'avvio se il nuovo profilo non ha una chiave valida\n  - istanza singola per cartella dati; --hub apre l'Hub nell'istanza attiva\n  - aggiornamenti automatici firmati attivi (Hub → Impostazioni → Aggiornamenti)\n"
     )
 }
 

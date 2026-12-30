@@ -2077,6 +2077,8 @@ canvas { display: block; }
 .callout-danger { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 28%, transparent); }
 .callout-danger .ic { color: var(--danger); }
 .callout code { font-family: var(--font-mono); font-size: 0.6875rem; color: var(--text-1); }
+.legacy-import { align-items: flex-start; }
+.legacy-import-body { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; min-width: 0; }
 
 .ai-accordion { border: 1px solid var(--stroke-1); border-radius: var(--r-md); background: var(--bg-1); overflow: hidden; }
 .ai-acc-head {

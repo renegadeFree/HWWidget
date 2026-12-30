@@ -1636,14 +1636,26 @@ export function createWidgetView(options = {}) {
       // offsetHeight = altezza di layout, immune a eventuali transform di antenati (Hub).
       const natural = st.content.offsetHeight;
       if (avail > 0 && natural > avail + 0.5) {
-        // Non ci sta: si rimpicciolisce tutto finché entra (come il classico).
-        fit = clamp(avail / natural, 0.2, 1);
-        for (let i = 0; i < 4; i++) {
-          setScaleVars(fit, innerW, 0);
+        // Non ci sta: si cerca la scala PIÙ GRANDE che entra (come Rebuild classico).
+        // La scala non è esattamente proporzionale (spazi e righe seguono il fattore):
+        // si corregge sul contenuto davvero misurato, provando anche a risalire se il
+        // primo tentativo lascia spazio.
+        let tryFit = clamp(avail / natural, 0.2, 1);
+        let bestFit = tryFit;
+        let bestH = -1;
+        for (let pass = 0; pass < 5; pass++) {
+          setScaleVars(tryFit, innerW, 0);
           const h = st.content.offsetHeight;
-          if (h <= avail + 0.5) break;
-          fit = Math.max(0.2, fit * avail / h);
+          if (h <= avail + 0.5) {
+            if (h > bestH) { bestH = h; bestFit = tryFit; }
+            if (avail - h <= 1) break;
+            tryFit = Math.min(1, tryFit * avail / h);
+          } else {
+            tryFit = Math.max(0.2, tryFit * avail / h);
+          }
         }
+        fit = bestFit;
+        setScaleVars(fit, innerW, 0);
       } else if (avail > 0 && st.charts.length > 0 && avail - natural > 0.5) {
         // Avanza spazio: lo prendono i grafici, in parti uguali (extraGraph del classico).
         // Così allargando/allungando la finestra il contenuto riempie tutto lo spazio.
