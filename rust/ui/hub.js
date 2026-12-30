@@ -68,7 +68,7 @@ const SWATCHES = [
 ];
 const DEFAULT_APPEARANCE = { theme: 'dark', accent: '#4CC2FF', defaultBackdrop: 'blur', defaultPanelOpacity: 0.45, uiScale: 1, reduceMotion: false };
 const DEFAULT_PREFS = {
-  language: 'it', aiRefreshMinutes: 15, checkUpdatesStartup: false, autostart: false,
+  language: 'it', aiRefreshMinutes: 15, autoUpdate: true, autostart: false,
   hudHotkey: 'Ctrl+Alt+H', reduceMotion: false, theme: 'dark', accent: '#4CC2FF',
   uiScale: 1, defaultBackdrop: 'blur', defaultPanelOpacity: 0.45,
   ...DEFAULT_APPEARANCE,
@@ -286,7 +286,8 @@ const state = {
   warnings: [],
   hudActive: false,
   autostart: false,
-  updatesEnabled: false,
+  updatesEnabled: true,
+  update: null,
   route: { name: 'plancia' },
   selectedId: null,
   paused: false,
@@ -412,7 +413,7 @@ function normalizePrefs(p) {
   d.defaultBackdrop = ['blur', 'mica', 'micaalt', 'acrylic', 'none'].includes(d.defaultBackdrop) ? d.defaultBackdrop : 'blur';
   d.defaultPanelOpacity = clamp(Number.isFinite(Number(d.defaultPanelOpacity)) ? Number(d.defaultPanelOpacity) : 0.45, 0.3, 1);
   d.reduceMotion = !!d.reduceMotion;
-  d.checkUpdatesStartup = false;
+  d.autoUpdate = d.autoUpdate !== false;
   d.autostart = !!d.autostart;
   d.hudHotkey = String(d.hudHotkey || 'Ctrl+Alt+H');
   return d;
@@ -684,6 +685,10 @@ function providerState(key) {
     const kind = classifyAiMessage(msg);
     if (kind === 'warn') return { configured: true, level: 'warn', short: t('ai.statePartial'), detail: msg, color: 'var(--warn)' };
     if (kind === 'danger') {
+      // DeepSeek: token valido (uso letto) ma saldo non letto (es. chiave API errata).
+      const onlyBalance = key === 'deepseek' && ai.deep && ai.deep.usageOk
+        && msgs.length > 0 && msgs.every((m) => /^DeepSeek saldo/i.test(m));
+      if (onlyBalance) return { configured: true, level: 'warn', short: t('ai.stateBalanceError'), detail: msg, color: 'var(--warn)' };
       const tokenIssue = /token/i.test(msg) && /non valido|non valida|scadut|coincide|mancante/i.test(msg);
       return { configured: true, level: 'danger', short: tokenIssue ? t('ai.stateTokenInvalid') : t('ai.stateError'), detail: msg, color: 'var(--danger)' };
     }
@@ -1479,6 +1484,7 @@ async function registerEvents() {
     ['widget-config', (p) => onWidgetConfig(p)],
     ['preferences-changed', (p) => onPreferencesChanged(p)],
     ['secrets-changed', (p) => onSecretsChanged(p)],
+    ['update-status', (p) => onUpdateStatus(p)],
     ['toast', (p) => { if (p && p.message) showToast(String(p.message), { kind: p.kind || 'info' }); }],
   ];
   await Promise.all(subs.map(async ([name, fn]) => {
@@ -1506,7 +1512,8 @@ function applyBootstrap(data) {
   state.warnings = Array.isArray(d.warnings) ? d.warnings : [];
   state.hudActive = !!d.hudActive;
   state.autostart = !!d.autostart;
-  state.updatesEnabled = !!d.updatesEnabled;
+  state.updatesEnabled = d.updatesEnabled !== false;
+  state.update = normalizeUpdate(d.update);
   state.prefs.autostart = state.autostart;
   restoreSelected();
   setText($('#railVersion'), state.version ? `v${state.version}` : 'v—');
@@ -3884,6 +3891,7 @@ Object.assign(STR, {
   'ai.stateActiveAt': ['Attivo · {time}', 'Active · {time}'],
   'ai.stateError': ['Errore', 'Error'],
   'ai.stateTokenInvalid': ['Token non valido', 'Invalid token'],
+  'ai.stateBalanceError': ['Saldo non letto', 'Balance not read'],
   'ai.stateWaiting': ['In attesa', 'Waiting'],
   'ai.statePartial': ['Configurazione parziale', 'Partial setup'],
   'ai.notConfiguredTitle': ['Nessun provider configurato.', 'No provider configured.'],
@@ -3896,7 +3904,8 @@ Object.assign(STR, {
   'ai.placeholder': ['Lascia vuoto per mantenere la chiave salvata', 'Leave empty to keep the saved key'],
   'ai.statusSaved': ['Salvata', 'Saved'],
   'ai.statusMissing': ['Non salvata', 'Not saved'],
-  'ai.helperKeyDeepseek': ['Serve per leggere il saldo DeepSeek. Lascia vuoto per mantenere la chiave salvata; per verificarla di nuovo incollala.', 'Used to read the DeepSeek balance. Leave empty to keep the saved key; paste it again to verify it.'],
+  'ai.helperKeyDeepseek': ['Serve per leggere il saldo DeepSeek: è la chiave API che inizia con «sk-» (platform.deepseek.com → API keys), non l’ID account. Lascia vuoto per mantenere la chiave salvata; per verificarla di nuovo incollala.', 'Used to read the DeepSeek balance: it is the API key starting with “sk-” (platform.deepseek.com → API keys), not the account ID. Leave empty to keep the saved key; paste it again to verify it.'],
+  'ai.keyFormat': ['La chiave API DeepSeek deve iniziare con «sk-». Il valore inserito non sembra una API key: creala su platform.deepseek.com → API keys (non è l’ID account).', 'The DeepSeek API key must start with “sk-”. The entered value does not look like an API key: create one at platform.deepseek.com → API keys (it is not the account ID).'],
   'ai.helperTokenDeepseek': ['Serve per utilizzo, richieste e spesa della piattaforma. Lascia vuoto per mantenere il token salvato; per verificarlo di nuovo incollalo.', 'Used for platform usage, requests and spend. Leave empty to keep the saved token; paste it again to verify it.'],
   'ai.helperKeyOpenai': ['Chiave amministratore con permesso di lettura dei costi di fatturazione. Lascia vuoto per mantenere la chiave salvata.', 'Admin key allowed to read billing costs. Leave empty to keep the saved key.'],
   'ai.helperKeyAnthropic': ['Chiave amministratore con accesso ai report di costo. Lascia vuoto per mantenere la chiave salvata.', 'Admin key with access to cost reports. Leave empty to keep the saved key.'],
@@ -4462,6 +4471,14 @@ async function aiSaveOnly() {
     const key = aiFieldValue('deepseekApiKey');
     const token = aiFieldValue('deepseekUsageToken');
     if (!key && !token) { setAiResult('warn', t('ai.needAny')); return; }
+    if (key && !key.startsWith('sk-')) {
+      setSecretError('deepseekApiKey', t('ai.keyFormat'));
+      const inp = $('[data-secret-input="deepseekApiKey"]');
+      if (inp) inp.focus();
+      setAiResult('error', t('ai.keyFormat'));
+      showToast(t('ai.keyFormat'), { kind: 'error' });
+      return;
+    }
     input = secretInputFor('deepseek', { key, token });
     okMsg = t('ai.savedToastOk');
   } else {
@@ -4509,6 +4526,16 @@ async function aiVerifySave() {
   const key = aiFieldValue('deepseekApiKey');
   const token = aiFieldValue('deepseekUsageToken');
   let firstInvalid = null;
+  if (key && !key.startsWith('sk-')) {
+    // L'API di DeepSeek rifiuta con 401 ciò che non è una API key (es. un UUID copiato
+    // per errore): meglio dirlo subito, con il rimando a platform.deepseek.com → API keys.
+    setSecretError('deepseekApiKey', t('ai.keyFormat'));
+    const inp = $('[data-secret-input="deepseekApiKey"]');
+    if (inp) inp.focus();
+    setAiResult('error', t('ai.keyFormat'));
+    showToast(t('ai.keyFormat'), { kind: 'error' });
+    return;
+  }
   if (!token) {
     setSecretError('deepseekUsageToken', t('ai.needToken'));
     firstInvalid = $('[data-secret-input="deepseekUsageToken"]');
@@ -4662,12 +4689,24 @@ Object.assign(STR, {
   'settings.aiProviders': ['Chiavi e provider AI', 'AI keys and providers'],
   'settings.aiProvidersHelp': ['Configura chiavi, verifica e budget in AI & provider.', 'Configure keys, verification and budgets in AI & providers.'],
   'settings.openAi': ['Apri AI & provider', 'Open AI & providers'],
-  'settings.checkStartup': ['Controlla aggiornamenti all’avvio', 'Check for updates at startup'],
-  'settings.checkStartupHelp': ['Richiede un canale di aggiornamento configurato.', 'Requires a configured update channel.'],
-  'settings.channelChip': ['Canale non configurato', 'Channel not configured'],
-  'settings.channelNote': ['Gli aggiornamenti automatici sono disattivati in questa build: nessun feed né chiave di aggiornamento.', 'Automatic updates are disabled in this build: no update feed or key.'],
+  'settings.checkStartup': ['Aggiornamenti automatici', 'Automatic updates'],
+  'settings.checkStartupHelp': ['Controlla all’avvio e ogni 6 ore; scarica l’aggiornamento, ne verifica la firma e lo installa riavviando l’app.', 'Checks at startup and every 6 hours; downloads the update, verifies its signature and installs it by restarting the app.'],
+  'settings.channelChip': ['Canale GitHub · release firmate', 'GitHub channel · signed releases'],
+  'settings.channelNote': ['Le release arrivano da github.com/renegadeFree/HWWidget e sono firmate con ECDSA P-256: la firma viene verificata prima di installare.', 'Releases come from github.com/renegadeFree/HWWidget and are signed with ECDSA P-256: the signature is verified before installing.'],
   'settings.checkNow': ['Controlla ora', 'Check now'],
-  'settings.checkNowTip': ['Canale aggiornamenti non configurato', 'Update channel not configured'],
+  'settings.checkNowTip': ['Controlla se è disponibile una nuova release', 'Check whether a new release is available'],
+  'settings.updateStatus': ['Stato aggiornamenti', 'Update status'],
+  'settings.updateInstall': ['Installa aggiornamento', 'Install update'],
+  'settings.updateCurrent': ['Versione attuale: v{v}', 'Current version: v{v}'],
+  'settings.updateChecking': ['Controllo aggiornamenti…', 'Checking for updates…'],
+  'settings.updateAvailable': ['Aggiornamento disponibile: v{v}', 'Update available: v{v}'],
+  'settings.updateDownloading': ['Download aggiornamento v{v}… {p}%', 'Downloading update v{v}… {p}%'],
+  'settings.updateUpToDate': ['Aggiornato: v{v} è l’ultima versione.', 'Up to date: v{v} is the latest version.'],
+  'settings.updateIdle': ['Versione attuale v{v}: nessun controllo automatico ancora eseguito.', 'Current version v{v}: no automatic check run yet.'],
+  'settings.updateError': ['Controllo non riuscito: {msg}', 'Update check failed: {msg}'],
+  'settings.updateCheckError': ['Controllo aggiornamenti non riuscito: {msg}', 'Update check failed: {msg}'],
+  'settings.updateInstallError': ['Installazione aggiornamento non riuscita: {msg}', 'Update installation failed: {msg}'],
+  'settings.updateNotes': ['Note della release', 'Release notes'],
   'settings.autostart': ['Avvia con Windows', 'Start with Windows'],
   'settings.autostartHelp': ['Avvia HWWidget all’accesso con Windows. L’impostazione è gestita nel registro di sistema.', 'Start HWWidget when you sign in to Windows. Managed in the system registry.'],
   'settings.tray': ['Hub dal tray', 'Hub from tray'],
@@ -4764,15 +4803,23 @@ function renderImpostazioni() {
           <h2 class="section-title">${esc(t('settings.sec.updates'))}</h2>
           <div class="panel settings-panel">
             <div class="setting-row">
-              <div class="setting-text"><div class="setting-label">${esc(t('settings.checkStartup'))}</div><p class="setting-help" id="setCheckStartupHelp">${esc(t('settings.checkStartupHelp'))}</p></div>
+              <div class="setting-text"><div class="setting-label"><label for="autoUpdateSwitch">${esc(t('settings.checkStartup'))}</label></div><p class="setting-help" id="setCheckStartupHelp">${esc(t('settings.checkStartupHelp'))}</p></div>
               <div class="setting-control">
-                <button type="button" class="switch" role="switch" aria-checked="false" disabled aria-label="${esc(t('settings.checkStartup'))}" aria-describedby="setCheckStartupHelp"></button>
+                <button type="button" class="switch" id="autoUpdateSwitch" role="switch" aria-checked="${!!state.prefs.autoUpdate}" data-action="auto-update-toggle" aria-label="${esc(t('settings.checkStartup'))}" aria-describedby="setCheckStartupHelp"></button>
               </div>
             </div>
+            <div class="setting-row">
+              <div class="setting-text"><div class="setting-label">${esc(t('settings.updateStatus'))}</div><p class="setting-help" id="updateStatusHelp">${esc(t('settings.updateCurrent', { v: state.version || '—' }))}</p></div>
+              <div class="setting-control"><span class="chip" id="updateStatusChip"><span class="led" aria-hidden="true"></span><span id="updateStatusText">${esc(t('settings.updateIdle', { v: state.version || '—' }))}</span></span></div>
+            </div>
+            <div class="setting-row" id="updateNotesRow" hidden>
+              <div class="setting-text" style="width:100%"><div class="setting-label">${esc(t('settings.updateNotes'))}</div><p class="setting-help" id="updateNotesText" style="white-space:pre-wrap"></p></div>
+            </div>
             <div class="settings-note">
-              ${icon('warn')}
+              ${icon('info')}
               <div class="grow"><strong>${esc(t('settings.channelChip'))}</strong> — ${esc(t('settings.channelNote'))}</div>
-              <button type="button" class="btn btn-secondary btn-sm" disabled data-tip="${esc(t('settings.checkNowTip'))}">${icon('refresh')}${esc(t('settings.checkNow'))}</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="updateCheckBtn" data-action="check-update" data-tip="${esc(t('settings.checkNowTip'))}">${icon('refresh')}${esc(t('settings.checkNow'))}</button>
+              <button type="button" class="btn btn-primary btn-sm" id="updateInstallBtn" data-action="install-update" hidden>${icon('refresh')}${esc(t('settings.updateInstall'))}</button>
             </div>
           </div>
         </section>
@@ -4912,6 +4959,112 @@ async function toggleAutostart(el) {
     setPrefsSaveState('error');
   }
 }
+/* Aggiornamenti automatici: canale GitHub + firma ECDSA P-256 verificata dal backend. */
+function normalizeUpdate(u) {
+  const d = u && typeof u === 'object' ? u : {};
+  return {
+    state: String(d.state || 'idle'),
+    currentVersion: String(d.currentVersion || state.version || ''),
+    latestVersion: String(d.latestVersion || ''),
+    notes: String(d.notes || ''),
+    publishedAt: String(d.publishedAt || ''),
+    error: String(d.error || ''),
+    progress: Math.max(0, Math.min(100, Math.round(Number(d.progress) || 0))),
+    auto: !!d.auto,
+  };
+}
+function onUpdateStatus(payload) {
+  state.update = normalizeUpdate(payload);
+  refreshUpdateUI();
+}
+let updateBusy = false;
+function updateView() {
+  const u = state.update || normalizeUpdate(null);
+  const ver = u.currentVersion || state.version || '—';
+  if (u.state === 'checking') return { level: 'warn', text: t('settings.updateChecking'), busy: true, install: false };
+  if (u.state === 'available') return { level: 'warn', text: t('settings.updateAvailable', { v: u.latestVersion || '—' }), busy: false, install: true };
+  if (u.state === 'downloading') return { level: 'warn', text: t('settings.updateDownloading', { v: u.latestVersion || '—', p: u.progress }), busy: true, install: false };
+  if (u.state === 'up_to_date') return { level: 'ok', text: t('settings.updateUpToDate', { v: u.latestVersion || ver }), busy: false, install: false };
+  if (u.state === 'error') return { level: 'danger', text: t('settings.updateError', { msg: u.error || t('common.unknownError') }), busy: false, install: false };
+  if (u.latestVersion) return { level: 'warn', text: t('settings.updateAvailable', { v: u.latestVersion }), busy: false, install: true };
+  return { level: '', text: t('settings.updateIdle', { v: ver }), busy: false, install: false };
+}
+function refreshUpdateUI() {
+  if (state.route.name !== 'impostazioni') return;
+  const u = state.update || normalizeUpdate(null);
+  const v = updateView();
+  const chip = $('#updateStatusChip');
+  const txt = $('#updateStatusText');
+  const checkBtn = $('#updateCheckBtn');
+  const installBtn = $('#updateInstallBtn');
+  const notesRow = $('#updateNotesRow');
+  const notesTxt = $('#updateNotesText');
+  if (txt) txt.textContent = v.text;
+  if (chip) {
+    chip.classList.remove('chip-ok', 'chip-warn', 'chip-danger');
+    if (v.level === 'ok') chip.classList.add('chip-ok');
+    else if (v.level === 'warn') chip.classList.add('chip-warn');
+    else if (v.level === 'danger') chip.classList.add('chip-danger');
+  }
+  if (checkBtn) checkBtn.disabled = !!v.busy || updateBusy;
+  if (installBtn) { installBtn.hidden = !v.install; installBtn.disabled = !!v.busy || updateBusy; }
+  if (notesRow && notesTxt) {
+    const showNotes = !!u.notes && (u.state === 'available' || u.state === 'downloading');
+    notesRow.hidden = !showNotes;
+    notesTxt.textContent = showNotes ? u.notes : '';
+  }
+}
+async function toggleAutoUpdate(el) {
+  if (!el || el.disabled) return;
+  const prev = !!state.prefs.autoUpdate;
+  const next = !prev;
+  state.prefs.autoUpdate = next;
+  el.setAttribute('aria-checked', String(next));
+  const saved = await savePrefs({ autoUpdate: next }, { immediate: true });
+  if (!saved) {
+    state.prefs.autoUpdate = prev;
+    if (el.isConnected) el.setAttribute('aria-checked', String(prev));
+    setPrefsSaveState('error');
+    return;
+  }
+  const finalVal = saved.autoUpdate !== false;
+  state.prefs.autoUpdate = finalVal;
+  if (el.isConnected) el.setAttribute('aria-checked', String(finalVal));
+}
+async function checkUpdateNow() {
+  if (updateBusy) return;
+  updateBusy = true;
+  state.update = normalizeUpdate({ ...(state.update || {}), state: 'checking', error: '' });
+  refreshUpdateUI();
+  try {
+    const status = await invoke('check_update');
+    if (status && typeof status === 'object') state.update = normalizeUpdate(status);
+  } catch (err) {
+    const raw = errText(err);
+    state.update = normalizeUpdate({ ...(state.update || {}), state: 'error', error: raw });
+    showToast(t('settings.updateCheckError', { msg: raw }), { kind: 'error' });
+  } finally {
+    updateBusy = false;
+    refreshUpdateUI();
+  }
+}
+async function installUpdateNow() {
+  if (updateBusy) return;
+  updateBusy = true;
+  state.update = normalizeUpdate({ ...(state.update || {}), state: 'downloading', progress: 0 });
+  refreshUpdateUI();
+  try {
+    const status = await invoke('install_update');
+    if (status && typeof status === 'object') state.update = normalizeUpdate(status);
+  } catch (err) {
+    const raw = errText(err);
+    state.update = normalizeUpdate({ ...(state.update || {}), state: 'error', error: raw });
+    showToast(t('settings.updateInstallError', { msg: raw }), { kind: 'error' });
+  } finally {
+    updateBusy = false;
+    refreshUpdateUI();
+  }
+}
 function initSettingsScrollSpy() {
   const main = $('#main');
   const links = $$('.index-link');
@@ -4960,6 +5113,7 @@ function initImpostazioni() {
     });
   }
   refreshSettingsMaintenance();
+  refreshUpdateUI();
   initSettingsScrollSpy();
 }
 
@@ -5021,7 +5175,7 @@ function onWidgetsChanged(payload) {
   switch (state.route.name) {
     case 'plancia': schedulePlanciaRefresh(); break;
     case 'aggiungi': refreshAddLimitUI(); break;
-    case 'impostazioni': refreshSettingsMaintenance(); break;
+    case 'impostazioni': refreshSettingsMaintenance(); refreshUpdateUI(); break;
     case 'ai': updateAiBudgetUI(); refreshAiDynamic(); break;
     default: break;
   }
@@ -5035,7 +5189,7 @@ function onWidgetConfig(cfg) {
     state.widgets.push(cfg);
     if (state.route.name === 'plancia') schedulePlanciaRefresh();
     else if (state.route.name === 'aggiungi') refreshAddLimitUI();
-    else if (state.route.name === 'impostazioni') refreshSettingsMaintenance();
+    else if (state.route.name === 'impostazioni') { refreshSettingsMaintenance(); refreshUpdateUI(); }
     else if (state.route.name === 'ai') { updateAiBudgetUI(); refreshAiDynamic(); }
     updateRailTargets();
     return;
@@ -5224,6 +5378,9 @@ function handleAction(action, el) {
     case 'prefs-reset': resetAppearance(); break;
     case 'settings-scroll': scrollToSettingsSection(el.dataset.target); break;
     case 'autostart-toggle': toggleAutostart(el); break;
+    case 'auto-update-toggle': toggleAutoUpdate(el); break;
+    case 'check-update': checkUpdateNow(); break;
+    case 'install-update': installUpdateNow(); break;
     case 'close-all-widgets': closeAllWidgets(); break;
     case 'reopen-widget': reopenWidgetAction(el.dataset.id); break;
     case 'quit-app': askQuit(); break;

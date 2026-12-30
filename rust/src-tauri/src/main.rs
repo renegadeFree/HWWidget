@@ -15,6 +15,7 @@ mod selftest;
 mod sensors;
 mod state;
 mod store;
+mod update;
 mod windows;
 
 use crate::paths::{help_text, AppPaths, CliOptions, APP_VERSION};
@@ -223,6 +224,8 @@ fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
 use crate::model::WidgetConfig;
 
 fn main() {
+    update::wait_for_previous_process();
+    update::cleanup_old_exe();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cli_like = args.iter().any(|a| {
         matches!(
@@ -292,6 +295,7 @@ fn main() {
             build_tray(&handle)?;
             spawn_sensor_thread(handle.clone(), state_for_setup.clone());
             ai_task::spawn_scheduler(handle.clone(), state_for_setup.clone());
+            update::spawn_scheduler(handle.clone(), state_for_setup.clone());
             hotkey::spawn(handle.clone(), state_for_setup.clone());
             let any_visible = state_for_setup
                 .widgets
@@ -318,6 +322,9 @@ fn main() {
             commands::bring_widget_front,
             commands::fit_widget,
             commands::resize_widget,
+            commands::reset_widget_position,
+            commands::check_update,
+            commands::install_update,
             commands::open_hub,
             commands::hide_hub,
             commands::minimize_hub,

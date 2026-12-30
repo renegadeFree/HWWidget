@@ -12,6 +12,7 @@ use crate::secrets::{self, SecretInput, SecretsStatus};
 use crate::sensors::{History, SensorSnapshot};
 use crate::state::AppState;
 use crate::store::{self, Preferences};
+use crate::update::{self, UpdateStatus};
 use crate::windows;
 use chrono::{SecondsFormat, Utc};
 use serde::Serialize;
@@ -41,6 +42,7 @@ pub struct Bootstrap {
     pub hud_active: bool,
     pub autostart: bool,
     pub updates_enabled: bool,
+    pub update: UpdateStatus,
 }
 
 #[derive(Serialize)]
@@ -86,8 +88,25 @@ pub fn bootstrap(state: State<'_, AppState>) -> Bootstrap {
         warnings: state.warnings_snapshot(),
         hud_active: state.hud_active(),
         autostart: prefs.autostart,
-        updates_enabled: false,
+        updates_enabled: true,
+        update: update::status(&state),
     }
+}
+
+/// Avvia il controllo aggiornamenti in background (thread interno). Se gli aggiornamenti
+/// automatici sono attivi, il backend prosegue da solo con download, verifica e riavvio.
+#[tauri::command]
+pub fn check_update(app: AppHandle, state: State<'_, AppState>) -> UpdateStatus {
+    update::check(&app, &state);
+    update::status(&state)
+}
+
+/// Scarica, verifica (SHA-256 + firma ECDSA P-256) e installa l'aggiornamento disponibile,
+/// poi riavvia l'app. Non bloccante: lo stato arriva con l'evento `update-status`.
+#[tauri::command]
+pub fn install_update(app: AppHandle, state: State<'_, AppState>) -> UpdateStatus {
+    update::install(&app, &state);
+    update::status(&state)
 }
 
 #[tauri::command]
@@ -298,6 +317,8 @@ pub fn resize_widget(
     id: String,
     width: f64,
     height: f64,
+    x: Option<f64>,
+    y: Option<f64>,
 ) -> Result<WidgetConfig, String> {
     let mut cfg = state.widget(&id).ok_or_else(|| "widget non trovato".to_string())?;
     cfg.width = width;
@@ -305,11 +326,27 @@ pub fn resize_widget(
     let saved = store::save_widget(&state.paths, &cfg)?;
     state.update_widget_in_memory(saved.clone());
     if let Some(win) = app.get_webview_window(&windows::widget_label(&id)) {
+        // Ridimensionamento dai bordi sinistro/superiore: sposta anche la finestra,
+        // così il bordo opposto resta fermo (come StartResize della classica).
+        if let (Some(x), Some(y)) = (x, y) {
+            if x.is_finite() && y.is_finite() {
+                let _ = win.set_position(tauri::LogicalPosition::new(x, y));
+            }
+        }
         let _ = win.set_size(tauri::LogicalSize::new(saved.width, saved.height));
     }
     let _ = app.emit("widget-config", &saved);
     emit_widgets(&app, &state);
     Ok(saved)
+}
+
+#[tauri::command]
+pub fn reset_widget_position(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<WidgetConfig, String> {
+    windows::reset_widget_position(&app, &state, &id)
 }
 
 #[tauri::command]

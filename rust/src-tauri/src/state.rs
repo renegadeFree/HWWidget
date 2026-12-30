@@ -28,6 +28,8 @@ pub struct AppState {
     pub widgets_hidden: Arc<AtomicBool>,
     pub save_throttle: Arc<Mutex<HashMap<String, Instant>>>,
     pub backdrop_applied: Arc<Mutex<HashMap<String, bool>>>,
+    pub update: Arc<Mutex<crate::update::UpdateStatus>>,
+    pub update_busy: Arc<AtomicBool>,
 }
 
 impl AppState {
@@ -91,6 +93,12 @@ impl AppState {
             widgets_hidden: Arc::new(AtomicBool::new(false)),
             save_throttle: Arc::new(Mutex::new(HashMap::new())),
             backdrop_applied: Arc::new(Mutex::new(HashMap::new())),
+            update: Arc::new(Mutex::new(crate::update::UpdateStatus {
+                current_version: crate::paths::APP_VERSION.into(),
+                state: "idle".into(),
+                ..Default::default()
+            })),
+            update_busy: Arc::new(AtomicBool::new(false)),
         }
     }
 

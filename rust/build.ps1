@@ -20,7 +20,9 @@ try {
         'check'    { Invoke-Cargo @('check', '--manifest-path', $manifest) }
         'test'     { Invoke-Cargo @('test', '--manifest-path', $manifest) }
         'selftest' {
-            $exe = Join-Path $root 'src-tauri\target\release\HWWidgetRs.exe'
+            # Verifica l'artefatto di release (dist), non la build di debug.
+            $exe = Join-Path $dist 'HWWidgetRs.exe'
+            if (-not (Test-Path $exe)) { $exe = Join-Path $root 'src-tauri\target\release\hwwidget.exe' }
             if (-not (Test-Path $exe)) { $exe = Join-Path $root 'src-tauri\target\debug\hwwidget.exe' }
             if (-not (Test-Path $exe)) { throw 'Eseguibile assente: esegui prima -Target build' }
             & $exe --selftest

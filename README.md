@@ -1,4 +1,4 @@
-# HW Widget Rs 2.1.0
+# HW Widget Rs 2.2.0
 
 Widget di monitoraggio per Windows 11 con materiale Acrylic/Mica, grafici in tempo reale,
 cinque layout fedeli alla versione classica e un nuovo Hub di controllo — «Banco di misura».
@@ -9,7 +9,7 @@ l'implementazione .NET 10/WPF della 2.0.0, che resta nel repository (`src/`, `te
 [`rust/`](rust/README.md)).
 
 - **Ramo**: `fork/hwwidget-next` (la versione classica resta su `main`, tag `v1.2.4`).
-- **Prodotto**: HW Widget Rs 2.1.0 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
+- **Prodotto**: HW Widget Rs 2.2.0 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
 - **Dati**: `%LOCALAPPDATA%\HWWidgetRs`, isolati dalla vecchia HWWidget (override `--data-dir`).
 - **Primo avvio**: se il profilo è nuovo, importa automaticamente i **soli widget** da
   `%APPDATA%\HWWidget` (colori, layout, posizioni, scala; chiavi, backup e preferenze esclusi).
@@ -35,7 +35,7 @@ vengono importati automaticamente: stessa disposizione sul monitor, stessi color
 scala e grafici. Un profilo già esistente non viene mai sovrascritto; per riimportare a mano
 usare `--import-legacy [--force]`.
 
-## Cosa c'è nella 2.1.0
+## Cosa c'è nella 2.2.0
 
 | Area | Cosa fa |
 |---|---|
@@ -43,10 +43,18 @@ usare `--import-legacy [--force]`.
 | Layout | Righe compatte, Card per elemento, Tessere, Pannello, Pannello + grafici |
 | Fedeltà classica | angoli arrotondati DWM + Acrylic legacy con tint; nessun bordo quadro; colori personalizzati solo in Pannello/Pannello+grafici; i grafici si dividono lo spazio extra al ridimensionamento (`_extraGraph`); posizione salvata come monitor + offset |
 | Hub | «Banco di misura»: Plancia, Widget (editor con palco 1:1), Aggiungi, Aspetto, AI & provider, Impostazioni; tema chiaro/scuro, accento, scala, lingua IT/EN |
-| Widget | drag, ridimensionamento, adatta altezza, tema, materiali, opacità, scala, colori, popup dettagli, menu contestuale |
+| Widget | drag, ridimensionamento dai bordi/angoli (7 px) o dalla maniglia, adatta altezza, menu contestuale con «Blocca posizione e dimensioni», Posizione (sempre in primo piano, tieni sul desktop, reimposta), tema, materiali, opacità, scala, colori, popup dettagli |
 | AI | DeepSeek (saldo ufficiale + token/uso/costi/giorno), OpenAI/Anthropic costi mese/settimana, token dai log CLI Codex/Claude, budget per provider |
-| Shell | tray, doppio clic Hub, hotkey HUD `Ctrl+Alt+H` (fallback `Ctrl+Shift+H`), avvio con Windows, click-through/HUD per widget |
-| Sicurezza | WebView solo asset locali con CSP; HTTPS fisso nel backend; DPAPI; risposte max 4 MB; nessun dump di segreti; aggiornamenti spenti |
+| Shell | tray, doppio clic Hub, hotkey HUD `Ctrl+Alt+H` (fallback `Ctrl+Shift+H`), avvio con Windows, click-through/HUD per widget, **aggiornamenti automatici firmati** |
+| Sicurezza | WebView solo asset locali con CSP; HTTPS fisso nel backend; DPAPI; risposte max 4 MB; nessun dump di segreti; aggiornamenti verificati con SHA-256 + firma ECDSA P-256 |
+
+## Aggiornamenti automatici e firma
+
+- **Canale**: GitHub Releases di `renegadeFree/HWWidget`. L'app controlla all'avvio (dopo ~8 s) e ogni 6 ore, scarica `HWWidgetRs.exe` della nuova release, ne verifica **dimensione, SHA-256 e firma ECDSA P-256** e lo installa riavviandosi. Si può disattivare da **Hub → Impostazioni → Aggiornamenti** (preferenza `autoUpdate`, attiva di default) o controllare a mano con **Controlla ora**.
+- **Firma di release**: chiave ECDSA P-256 del progetto; la privata sta in `%USERPROFILE%\.hwwidget\release-key.pem` (fuori dal repository, ACL utente; backup `release-key.backup.pem`), la pubblica è incorporata in `rust/src-tauri/src/update.rs` (fingerprint `48b1f8e74872246a3748177bc5c4a0b14603884889617a2398cce5ce44a39c6d`). Ogni release include `update.json` (manifest firmato) e `HWWidgetRs.exe.sha256`.
+- **Prima installazione**: la 2.1.0 non contiene l'updater, quindi la 2.2.0 va installata una volta (vedi sotto). Dalla 2.2.0 in poi gli aggiornamenti sono automatici.
+- **Firma Authenticode**: non disponibile un certificato CA (l'unico certificato code-signing presente sul PC è scaduto nel 2024): il binario non è firmato Authenticode, la build è autenticata dalla firma di release P-256 verificata dall'updater.
+- **Pubblicare una nuova release**: `rust\build.ps1 -Target all` → `rust\scripts\sign-release.ps1 -Exe dist\HWWidgetRs.exe -Version X.Y.Z -Notes "…"` → commit/tag/push → `rust\scripts\publish-release.ps1 -Version X.Y.Z -NotesFile <note.md>`.
 
 ## Build
 
@@ -60,6 +68,15 @@ cd rust
 
 Comandi utili: `-Target check|test|build|selftest`. Dettagli e note sul pinning di Rust 1.92
 in [rust/README.md](rust/README.md).
+
+### Installazione per-utente
+
+```powershell
+cd rust
+.\scripts\install.ps1     # copia in %LOCALAPPDATA%\Programs\HWWidgetRs, collegamento Start, autostart, avvia
+```
+
+L'installer non richiede privilegi admin, non tocca i dati in `%LOCALAPPDATA%\HWWidgetRs` e aggiorna l'autostart (`HKCU\...\Run\HWWidgetRs`) al nuovo percorso. Opzioni: `-NoShortcut`, `-NoAutostart`, `-NoLaunch`, `-InstallDir`.
 
 ## Uso
 
@@ -81,12 +98,13 @@ HWWidgetRs.exe --version
 
 - **WebView2** è un prerequisito runtime (presente su Windows 11); gli asset UI sono locali, con CSP `default-src 'self'` e nessuna rete dal frontend.
 - **Segreti**: nuovo formato `HWR1`, nessuna migrazione automatica delle chiavi dalla vecchia app; il token di utilizzo DeepSeek si incolla a mano in **Hub → AI & provider** e viene verificato fail-closed.
-- **Widget senza attivazione**: come la classica usano `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` per evitare il bordo accento di Windows; il menu contestuale funziona col mouse, `Esc`/tastiera non raggiungono la finestra del widget. L'Hub resta una finestra normale.
-- **`keepOnDesktop`/Win+D** non è applicato; posizione (monitor + offset area di lavoro) e dimensioni sono persistenti e il ripristino multi-monitor è verificato.
+- **Widget e menu**: i widget usano `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` come la classica; il menu contestuale si apre col tasto destro (voci: Porta in primo piano, Adatta altezza, Blocca posizione e dimensioni, Layout, Grafica, Tema, Posizione, HUD, Apri Hub, Chiudi widget) e si usa col mouse; `Esc`/tastiera non raggiungono la finestra del widget. L'Hub resta una finestra normale.
+- **Bordo accento**: quando un click dà il focus alla WebView2 (pur senza attivare la finestra), Windows può disegnare il sottile bordo accento (arancione su questo PC) lungo il perimetro arrotondato; non è il vecchio rettangolo Acrylic dietro gli angoli. In HUD/clic attraverso il bordo non compare.
+- **`keepOnDesktop`/Win+D** è applicato: con «Tieni sul desktop (Win+D)» il widget resta visibile sopra il desktop quando si preme Win+D (owner = shell del desktop, come la classica). Posizione (monitor + offset area di lavoro) e dimensioni sono persistenti; il ripristino multi-monitor è verificato.
 - **GPU**: solo NVIDIA via NVML; su AMD/Intel la sezione GPU mostra `n/d`.
 - **Disco**: il tasso somma i volumi (possibile doppio conteggio su partizioni dello stesso disco).
-- **Aggiornamenti** automatici spenti in questa build (nessun feed né chiave); nessun installer: si distribuisce l'eseguibile.
-- **Firma**: binario non firmato Authenticode.
+- **Aggiornamenti**: attivi e firmati (vedi sopra); gli aggiornamenti automatici richiedono la 2.2.0 o successive già installate. Nessun installer MSI: l'installazione per-utente è lo script `install.ps1`; si distribuisce l'eseguibile.
+- **Firma**: binario non firmato Authenticode (certificato CA non disponibile); autenticità garantita dalla firma di release P-256.
 - **Localizzazione**: IT/EN per le nuove superfici; le altre lingue storiche non sono tradotte in questa iterazione.
 
 ## Sicurezza
@@ -99,7 +117,7 @@ HWWidgetRs.exe --version
 ## Struttura
 
 ```text
-rust/                     applicazione 2.1.0 (Rust + Tauri 2)
+rust/                     applicazione 2.2.0 (Rust + Tauri 2)
   src-tauri/              backend Rust (sensori, AI, store, finestre, DWM, selftest)
   ui/                     Hub «Banco di misura» + widget + renderer condiviso
   build.ps1               check / test / build / selftest / dist

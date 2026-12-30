@@ -29,6 +29,10 @@ pub const USAGE_TOKEN_EQUALS_API_KEY_MESSAGE: &str =
     "il token di utilizzo coincide con la API key: serve il token di sessione di platform.deepseek.com, non la API key.";
 
 const BALANCE_UNAUTHORIZED_MESSAGE: &str = "API key DeepSeek non valida o non autorizzata";
+/// Messaggio specifico quando il valore salvato non ha nemmeno il formato di una API key
+/// (es. un UUID copiato per errore): evita il generico «non autorizzata».
+const BALANCE_KEY_FORMAT_MESSAGE: &str =
+    "API key DeepSeek non valida: deve iniziare con «sk-» (creala in platform.deepseek.com → API keys). Il valore salvato non sembra una API key";
 const AMOUNT_LABEL: &str = "di uso";
 const COST_LABEL: &str = "dei costi";
 
@@ -663,12 +667,21 @@ fn fetch_balance_core(api_key: &str, usage: &mut DeepSeekUsage) -> String {
     let headers = [("Authorization", auth.as_str())];
     let result = http::get(BALANCE_ENDPOINT, BALANCE_HOST, &headers);
     if !result.ok {
-        return http::describe(&result, BALANCE_UNAUTHORIZED_MESSAGE);
+        return balance_failure(api_key, &result);
     }
     match parse_balance(&result.body, usage) {
         Ok(()) => String::new(),
         Err(error) => error,
     }
+}
+
+/// Messaggio d'errore del saldo: se il server rifiuta (401/403) una chiave che non ha
+/// nemmeno il prefisso `sk-`, lo dice esplicitamente.
+fn balance_failure(api_key: &str, result: &http::HttpResult) -> String {
+    if matches!(result.status, 401 | 403) && !api_key.starts_with("sk-") {
+        return BALANCE_KEY_FORMAT_MESSAGE.to_string();
+    }
+    http::describe(result, BALANCE_UNAUTHORIZED_MESSAGE)
 }
 
 fn fetch_usage_core(
@@ -1260,5 +1273,30 @@ mod tests {
             "tok-xyz"
         );
         assert_eq!(normalize_token("  tok-plain  "), "tok-plain");
+    }
+
+    #[test]
+    fn balance_failure_explains_missing_sk_prefix_on_401() {
+        let rejected = http::HttpResult {
+            ok: false,
+            status: 401,
+            body: String::new(),
+            error: String::new(),
+        };
+        // Un UUID copiato al posto della API key riceve il messaggio specifico.
+        let msg = balance_failure("5e0f7c1a-2b3d-4e5f-8a9b-0c1d2e3f4e845", &rejected);
+        assert!(msg.contains("sk-"), "{msg}");
+        assert!(msg.contains("non sembra una API key"), "{msg}");
+        // Una chiave con il formato giusto ma rifiutata resta generica.
+        let msg = balance_failure("sk-0123456789abcdef0123456789abcdef", &rejected);
+        assert_eq!(msg, BALANCE_UNAUTHORIZED_MESSAGE);
+        // Errori non di autenticazione non vengono scambiati per un problema di formato.
+        let rate = http::HttpResult {
+            ok: false,
+            status: 429,
+            body: String::new(),
+            error: String::new(),
+        };
+        assert!(balance_failure("not-a-key", &rate).contains("429"));
     }
 }

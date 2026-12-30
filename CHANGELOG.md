@@ -1,5 +1,58 @@
 # Changelog — HW Widget Next
 
+## 2.2.0 — 30 dicembre 2026
+
+### Aggiunto
+
+- **Aggiornamenti automatici firmati**: controllo all'avvio e ogni 6 ore (preferenza
+  `autoUpdate`, attiva di default), download da GitHub Releases, verifica di dimensione,
+  SHA-256 e firma ECDSA P-256, sostituzione dell'eseguibile e riavvio. In **Hub →
+  Impostazioni → Aggiornamenti**: stato, note della release, «Controlla ora», «Installa
+  aggiornamento». `bootstrap.update` + evento `update-status`.
+- **Firma della release**: `rust/scripts/sign-release.ps1` genera `update.json` firmato e
+  `HWWidgetRs.exe.sha256`; la chiave privata P-256 sta in `%USERPROFILE%\.hwwidget\`
+  (mai nel repository), la pubblica è incorporata in `rust/src-tauri/src/update.rs`
+  (fingerprint `48b1f8e74872246a3748177bc5c4a0b14603884889617a2398cce5ce44a39c6d`).
+- **Pubblicazione e installazione**: `rust/scripts/publish-release.ps1` (release GitHub
+  con `HWWidgetRs.exe`, `.sha256`, `update.json`, marcata latest) e
+  `rust/scripts/install.ps1` (copia in `%LOCALAPPDATA%\Programs\HWWidgetRs`, collegamento
+  nel menu Start, autostart HKCU, avvio).
+- **Menu contestuale del widget** allineato alla classica: voce rapida «Blocca posizione e
+  dimensioni» e sottomenu «Posizione» con «Sempre in primo piano», «Tieni sul desktop
+  (Win+D)», «Reimposta posizione».
+- **Ridimensionamento dai bordi/angoli** (7 px, cursore dedicato) oltre alla maniglia,
+  come `EdgeAt`/`StartResize` della classica; i bordi sinistro/superiore spostano la
+  finestra mantenendo fermo il bordo opposto.
+
+### Corretto
+
+- **Widget importati bloccati** (`Locked=true` dalla classica): prima non c'era modo di
+  sbloccarli dal widget (drag e maniglia disattivati, menu senza la voce). Ora si
+  sbloccano dal menu contestuale e si trascinano/ridimensionano subito.
+- **Tieni sul desktop (Win+D)**: applicato l'owner sul desktop shell (`Progman`/`WorkerW`)
+  come `SetDesktopOwner` della classica; i widget restano visibili con Win+D.
+  «Reimposta posizione» riporta il widget nella posizione a cascata del monitor primario.
+- **Tasto destro**: il menu non ruba più il focus con `focus()` programmatico; le voci
+  agiscono sul widget corrente.
+- **DeepSeek**: una chiave API non valida in formato (es. un UUID copiato al posto della
+  chiave `sk-…`) riceve il messaggio specifico «deve iniziare con sk-…» invece del generico
+  «non autorizzata»; il Hub blocca Verifica/Salva con un avviso chiaro e indica dove
+  creare la chiave; il widget mostra il motivo sotto «Saldo n/d» quando il token di
+  utilizzo funziona ma il saldo no; lo stato provider diventa «Saldo non letto» invece di
+  «Errore».
+- **Verifica build**: `build.ps1 -Target selftest` esegue il selftest sull'eseguibile di
+  release in `dist\` (prima ricadeva sulla build debug).
+
+### Note
+
+- La 2.2.0 va installata una volta (la 2.1.0 non contiene l'updater); dalla 2.2.0 in poi
+  gli aggiornamenti automatici funzionano.
+- Il binario non è firmato Authenticode (nessun certificato CA disponibile): la build è
+  autenticata dalla firma di release P-256 verificata prima di ogni installazione.
+- Resta il limite noto: un click sulla WebView2 può far disegnare da Windows il sottile
+  bordo accento (arancione su questo PC) lungo il perimetro arrotondato; in HUD non
+  compare. `Esc`/tastiera non raggiungono la finestra del widget (`NOACTIVATE`).
+
 ## 2.1.0 — 30 dicembre 2026
 
 Riscrittura completa in **Rust + Tauri 2** (`rust/`), pubblicata come `HWWidgetRs.exe`.

@@ -1,6 +1,6 @@
 [package]
 name = "hwwidget"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2021"
 rust-version = "1.92"
 description = "HW Widget — riscrittura Rust/Tauri del monitor di sistema per Windows 11"
@@ -19,6 +19,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 sysinfo = "=0.38.4"
 nvml-wrapper = "=0.13.0"
 ureq = { version = "=3.6.1", default-features = false, features = ["native-tls"] }
+sha2 = "0.11"
 winreg = "=0.56.0"
 
 [profile.release]

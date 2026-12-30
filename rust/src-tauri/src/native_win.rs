@@ -71,6 +71,8 @@ mod imp {
         fn MonitorFromPoint(point: Point, flags: u32) -> Hmonitor;
         fn GetWindowLongPtrW(hwnd: Hwnd, index: i32) -> isize;
         fn SetWindowLongPtrW(hwnd: Hwnd, index: i32, value: isize) -> isize;
+        fn FindWindowW(class: *const u16, title: *const u16) -> Hwnd;
+        fn FindWindowExW(parent: Hwnd, after: Hwnd, class: *const u16, title: *const u16) -> Hwnd;
     }
 
     #[link(name = "kernel32")]
@@ -98,9 +100,9 @@ mod imp {
     const MONITOR_DEFAULTTONEAREST: u32 = 2;
     const MONITORINFOF_PRIMARY: u32 = 1;
     const GWL_EXSTYLE: i32 = -20;
+    const GWLP_HWNDPARENT: i32 = -8;
     const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
     const WS_EX_NOACTIVATE: isize = 0x0800_0000;
-
     fn dwm_set(hwnd: Hwnd, attr: u32, value: &i32) -> bool {
         unsafe {
             DwmSetWindowAttribute(
@@ -169,6 +171,49 @@ mod imp {
         unsafe {
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+        }
+    }
+
+    /// Finestra che ospita le icone del desktop (Progman o il WorkerW che contiene
+    /// SHELLDLL_DefView), come `MainWindow.DesktopShell()` della classica.
+    fn desktop_shell() -> Hwnd {
+        let progman: Vec<u16> = "Progman\0".encode_utf16().collect();
+        let defview: Vec<u16> = "SHELLDLL_DefView\0".encode_utf16().collect();
+        let worker_cls: Vec<u16> = "WorkerW\0".encode_utf16().collect();
+        unsafe {
+            let progman_hwnd = FindWindowW(progman.as_ptr(), ptr::null());
+            if !progman_hwnd.is_null()
+                && !FindWindowExW(progman_hwnd, ptr::null_mut(), defview.as_ptr(), ptr::null()).is_null()
+            {
+                return progman_hwnd;
+            }
+            let mut worker: Hwnd = ptr::null_mut();
+            loop {
+                worker = FindWindowExW(ptr::null_mut(), worker, worker_cls.as_ptr(), ptr::null());
+                if worker.is_null() {
+                    break;
+                }
+                if !FindWindowExW(worker, ptr::null_mut(), defview.as_ptr(), ptr::null()).is_null() {
+                    return worker;
+                }
+            }
+            progman_hwnd
+        }
+    }
+
+    /// «Tieni sul desktop (Win+D)»: owner = shell del desktop, così Win+D non nasconde
+    /// il widget (come `SetDesktopOwner` della classica). Idempotente: tocca l'owner
+    /// solo se è cambiato.
+    pub fn set_desktop_owner(hwnd: Hwnd, on: bool) {
+        if hwnd.is_null() {
+            return;
+        }
+        unsafe {
+            let want: Hwnd = if on { desktop_shell() } else { ptr::null_mut() };
+            let current = GetWindowLongPtrW(hwnd, GWLP_HWNDPARENT);
+            if current != want as isize {
+                SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, want as isize);
+            }
         }
     }
 
@@ -350,6 +395,7 @@ mod imp {
     }
     pub fn set_dwm_chrome(_hwnd: Hwnd, _dark: bool) {}
     pub fn set_widget_styles(_hwnd: Hwnd) {}
+    pub fn set_desktop_owner(_hwnd: Hwnd, _on: bool) {}
     pub fn apply_material(_hwnd: Hwnd, _kind: &str, _dark: bool, _panel_opacity: f64) -> bool {
         false
     }
@@ -372,8 +418,8 @@ mod imp {
 
 pub use imp::WorkArea;
 pub use imp::{
-    apply_material, area_for_device, area_for_window, primary_area, set_dwm_chrome,
-    set_widget_styles,
+    apply_material, area_for_device, area_for_window, primary_area, set_desktop_owner,
+    set_dwm_chrome, set_widget_styles,
 };
 
 /// Risolve una posizione (monitor + offset relativo all'area di lavoro) in coordinate

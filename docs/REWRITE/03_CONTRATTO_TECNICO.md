@@ -25,7 +25,8 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 | `delete_widget` | `{ id }` | `null` | elimina config e finestra |
 | `bring_widget_front` | `{ id }` | `null` | mostra e porta in primo piano |
 | `fit_widget` | `{ id }` | `null` | invia `fit-request` alla finestra |
-| `resize_widget` | `{ id, width, height }` | `WidgetConfig` | usato da Adatta/Altezza |
+| `resize_widget` | `{ id, width, height, x?, y? }` | `WidgetConfig` | usato da Adatta/Altezza, maniglia e ridimensionamento dai bordi; `x`/`y` spostano la finestra (bordi sinistro/superiore) |
+| `reset_widget_position` | `{ id }` | `WidgetConfig` | «Reimposta posizione»: posizione a cascata sul monitor primario, monitor+offset salvati |
 | `open_hub` | — | `null` | mostra e attiva l'Hub |
 | `hide_hub` | — | `null` | chiude l'Hub nel tray |
 | `minimize_hub` | — | `null` | minimizza l'Hub |
@@ -37,6 +38,8 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 | `refresh_ai` | — | `null` | avvia lettura in background; evento `ai-updated` |
 | `toggle_hud` | — | `bool` | inverte `clickThrough` di tutti i widget aperti (`ToggleHudAll`); ritorna «almeno un widget in HUD» |
 | `set_hud` | `{ enabled }` | `bool` | imposta `clickThrough = enabled` su tutti i widget aperti; ritorna «almeno un widget in HUD» |
+| `check_update` | — | `UpdateStatus` | avvia il controllo aggiornamenti in background (thread); se `autoUpdate` è attivo prosegue con download, verifica firma e riavvio; eventi `update-status` |
+| `install_update` | — | `UpdateStatus` | scarica, verifica (SHA-256 + ECDSA P-256) e installa l'aggiornamento disponibile, poi riavvia |
 | `open_external` | `{ url }` | `null` | solo `https://platform.deepseek.com/` |
 | `copy_text` | `{ text }` | `null` | appunti di sistema |
 | `open_data_dir` | — | `null` | apre la cartella dati in Explorer |
@@ -55,13 +58,14 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 | `fit-request` | `null` | solo alla finestra `widget-<id>` |
 | `backdrop-applied` | `{ id, applied }` | tutti (widget filtra per id) |
 | `hud-changed` | `boolean` | tutti; riepilogo «almeno un widget in HUD» (i widget usano `config.clickThrough` da `widget-config`) |
+| `update-status` | `UpdateStatus` | tutti (l'Hub aggiorna la sezione Aggiornamenti) |
 
 ## 4. Forme dati
 
 ### Bootstrap
 ```json
 {
-  "version": "2.1.0",
+  "version": "2.2.0",
   "paths": { "dataDir": "…", "widgetsDir": "…", "secretsFile": "…" },
   "widgets": [WidgetConfig],
   "prefs": Preferences,
@@ -72,16 +76,18 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
   "warnings": ["…"],
   "hudActive": false,
   "autostart": false,
-  "updatesEnabled": false
+  "updatesEnabled": true,
+  "update": UpdateStatus
 }
 ```
+`UpdateStatus` = `{ state: "idle"|"checking"|"available"|"downloading"|"up_to_date"|"error", currentVersion, latestVersion, notes, publishedAt, error, progress, auto }`.
 `WidgetBootstrap` = `{ config, snapshot, history, ai, language, hudActive, backdropApplied }`. `hudActive` nel Bootstrap dell'Hub è il riepilogo; lo stato HUD effettivo di ogni widget è `config.clickThrough` (come `WidgetConfig.ClickThrough` classico).
 
 ### WidgetConfig (schema 2, camelCase)
 Campi: `schema`, `id`, `name`, `hasPosition`, `monitor`, `offsetX`, `offsetY`, `width`, `height`, `showNetwork`, `showCpu`, `showGpu`, `showRam`, `showDisk`, `showAi`, `showDeepSeek`, `showSecondary`, `showTitle`, `aiProviders`, `aiBudgets`, `order`, `layout` (`rows|cards|tiles|panel|panelgraph`), `graphStyle` (`area|line|bars|step`), `theme` (`system|dark|light`), `backdrop` (`blur|mica|micaalt|acrylic|none`), `panelOpacity`, `textScale`, `rowScale`, `uiScale`, `colors`, `graphWidthScale`, `graphHeightScale`, `graphSeconds`, `intervalSeconds`, `topmost`, `keepOnDesktop`, `locked`, `clickThrough`, `closed`, `softwareRender`.
 
 ### Preferences
-`{ language: "it"|"en", aiRefreshMinutes: 5|15|60|180, checkUpdatesStartup: false, autostart, hudHotkey, reduceMotion, theme: "system"|"dark"|"light", accent: "#RRGGBB", uiScale: 0.9|1|1.1|1.25, defaultBackdrop, defaultPanelOpacity }`.
+`{ language: "it"|"en", aiRefreshMinutes: 5|15|60|180, autoUpdate: true, autostart, hudHotkey, reduceMotion, theme: "system"|"dark"|"light", accent: "#RRGGBB", uiScale: 0.9|1|1.1|1.25, defaultBackdrop, defaultPanelOpacity }`. `autoUpdate` (default `true`) abilita controllo all'avvio/ogni 6 h, download, verifica e installazione automatica; un vecchio `checkUpdatesStartup` viene ignorato.
 
 ### SensorSnapshot
 ```json

@@ -14,7 +14,9 @@ const TEXT = {
     resize: 'Ridimensiona widget',
     menu: {
       front: 'Porta in primo piano', fit: 'Adatta altezza', layout: 'Layout', graph: 'Grafica',
-      theme: 'Tema', hud: 'HUD (clic attraverso)', hub: 'Apri Hub', close: 'Chiudi widget',
+      theme: 'Tema', position: 'Posizione', topmost: 'Sempre in primo piano',
+      keepDesktop: 'Tieni sul desktop (Win+D)', locked: 'Blocca posizione e dimensioni',
+      resetPos: 'Reimposta posizione', hud: 'HUD (clic attraverso)', hub: 'Apri Hub', close: 'Chiudi widget',
     },
     layouts: {
       rows: 'Righe compatte', cards: 'Card per elemento', tiles: 'Tessere (icona + barra)',
@@ -30,7 +32,9 @@ const TEXT = {
     resize: 'Resize widget',
     menu: {
       front: 'Bring to front', fit: 'Fit height', layout: 'Layout', graph: 'Graphs',
-      theme: 'Theme', hud: 'HUD (click-through)', hub: 'Open Hub', close: 'Close widget',
+      theme: 'Theme', position: 'Position', topmost: 'Always on top',
+      keepDesktop: 'Keep on desktop (Win+D)', locked: 'Lock position and size',
+      resetPos: 'Reset position', hud: 'HUD (click-through)', hub: 'Open Hub', close: 'Close widget',
     },
     layouts: {
       rows: 'Compact rows', cards: 'Cards per element', tiles: 'Tiles (icon + bar)',
@@ -64,6 +68,7 @@ const state = {
   refreshing: false,
   view: null,
   resize: null,
+  edgeResize: false,
   menuEl: null,
   unlisten: [],
   pendingSnapshot: null,
@@ -265,6 +270,8 @@ function menuModel() {
   return [
     { label: S.menu.front, action: () => { invokeSafe('bring_widget_front', { id: state.id }).then((cfg) => { if (cfg && cfg.id === state.id) applyConfig(cfg); }); } },
     { label: S.menu.fit, action: () => { invokeSafe('fit_widget', { id: state.id }); } },
+    // Voce rapida per sbloccare i widget importati con Locked=true dalla classica.
+    { label: S.menu.locked, checked: !!c.locked, action: () => updateConfig({ locked: !c.locked }) },
     { sep: true },
     {
       label: S.menu.layout,
@@ -291,6 +298,20 @@ function menuModel() {
         { label: S.themes.system, checked: c.theme === 'system', action: () => updateConfig({ theme: 'system' }) },
         { label: S.themes.light, checked: c.theme === 'light', action: () => updateConfig({ theme: 'light' }) },
         { label: S.themes.dark, checked: c.theme === 'dark', action: () => updateConfig({ theme: 'dark' }) },
+      ],
+    },
+    {
+      label: S.menu.position,
+      sub: [
+        { label: S.menu.topmost, checked: !!c.topmost, action: () => updateConfig({ topmost: !c.topmost }) },
+        { label: S.menu.keepDesktop, checked: !!c.keepOnDesktop, action: () => updateConfig({ keepOnDesktop: !c.keepOnDesktop }) },
+        { sep: true },
+        {
+          label: S.menu.resetPos,
+          action: () => {
+            invokeSafe('reset_widget_position', { id: state.id }).then((cfg) => { if (cfg && cfg.id === state.id) applyConfig(cfg); });
+          },
+        },
       ],
     },
     { label: S.menu.hud, checked: isHud(), action: () => toggleHud() },
@@ -409,10 +430,9 @@ function openSub(group, focusFirst) {
   sub.classList.add('is-open');
   btn.setAttribute('aria-expanded', 'true');
   positionSub(group, sub);
-  if (focusFirst) {
-    const first = sub.querySelector('.wv-menu-item');
-    if (first) { try { first.focus({ preventScroll: true }); } catch { first.focus(); } }
-  }
+  // Niente focus DOM: la finestra è WS_EX_NOACTIVATE e il focus la riattiverebbe
+  // (bordo accento arancione di Windows). Il menu si usa col mouse.
+  void focusFirst;
 }
 
 function levelItems(menu) {
@@ -524,8 +544,7 @@ function openMenu(x, y) {
   requestAnimationFrame(() => {
     if (state.menuEl === menu) menu.classList.add('is-open');
   });
-  const first = menu.querySelector('.wv-menu-item');
-  if (first) { try { first.focus({ preventScroll: true }); } catch { first.focus(); } }
+  // Nessun focus() programmatico: vedi openSub.
 }
 
 function closeMenu(restoreFocus) {
@@ -671,10 +690,156 @@ function beginResize(e) {
   window.addEventListener('pointercancel', onCancel);
 }
 
+// Ridimensionamento dai bordi/angoli della finestra (7 px), come la classica
+// (Root_MouseLeftButtonDown → EdgeAt/StartResize). La maniglia resta un'alternativa.
+const EDGE_Z = 7;
+
+function edgeMaskAt(x, y) {
+  const w = window.innerWidth || 0;
+  const h = window.innerHeight || 0;
+  if (w < 80 || h < 80) return 0;
+  let m = 0;
+  if (x <= EDGE_Z) m |= 1;
+  else if (x >= w - EDGE_Z) m |= 2;
+  if (y <= EDGE_Z) m |= 4;
+  else if (y >= h - EDGE_Z) m |= 8;
+  return m;
+}
+
+function edgeCursor(mask) {
+  const lr = (mask & 1) ? 1 : (mask & 2) ? 2 : 0;
+  const tb = (mask & 4) ? 4 : (mask & 8) ? 8 : 0;
+  if (lr && tb) return (lr === 1) === (tb === 4) ? 'nwse-resize' : 'nesw-resize';
+  if (lr) return 'ew-resize';
+  if (tb) return 'ns-resize';
+  return '';
+}
+
+function onRootPointerMove(e) {
+  const root = rootEl();
+  if (!root || state.edgeResize) return;
+  if (isHud() || (state.config && state.config.locked)) { root.style.cursor = ''; return; }
+  const target = e.target;
+  if (target && target.closest && target.closest('button, a, input, textarea, select, .wv-menu, .wv-detail')) {
+    root.style.cursor = '';
+    return;
+  }
+  root.style.cursor = edgeCursor(edgeMaskAt(e.clientX, e.clientY));
+}
+
+function onRootPointerLeave() {
+  const root = rootEl();
+  if (root && !state.edgeResize) root.style.cursor = '';
+}
+
+function onEdgePointerDown(e) {
+  if (e.button !== 0 || isHud() || (state.config && state.config.locked) || !invoke || state.edgeResize) return;
+  const target = e.target;
+  if (target && target.closest && target.closest('button, a, input, textarea, select, [role="menu"], .wv-detail, .wv-menu')) return;
+  const mask = edgeMaskAt(e.clientX, e.clientY);
+  if (!mask) return;
+  e.preventDefault();
+  e.stopPropagation();
+  startEdgeResize(e, mask);
+}
+
+function startEdgeResize(e, mask) {
+  const root = rootEl();
+  if (!root || !invoke) return;
+  state.edgeResize = true;
+  root.style.cursor = edgeCursor(mask);
+  const startW = Math.round(window.innerWidth || (state.config && state.config.width) || 360);
+  const startH = Math.round(window.innerHeight || (state.config && state.config.height) || 170);
+  const startScreenX = Math.round(window.screenX || 0);
+  const startScreenY = Math.round(window.screenY || 0);
+  const startX = e.screenX;
+  const startY = e.screenY;
+  const left = (mask & 1) !== 0;
+  const right = (mask & 2) !== 0;
+  const top = (mask & 4) !== 0;
+  const bottom = (mask & 8) !== 0;
+  let lastW = startW, lastH = startH, lastX = startScreenX, lastY = startScreenY;
+  let sentW = startW, sentH = startH, sentX = startScreenX, sentY = startScreenY;
+  let timer = 0;
+  let active = true;
+  let seq = 0;
+
+  const send = async () => {
+    if (!invoke) return;
+    sentW = lastW;
+    sentH = lastH;
+    sentX = lastX;
+    sentY = lastY;
+    const mine = ++seq;
+    const args = { id: state.id, width: lastW, height: lastH };
+    // Solo i bordi sinistro/superiore spostano la finestra; gli altri cambiano solo la dimensione.
+    if (left) args.x = lastX;
+    if (top) args.y = lastY;
+    try {
+      const saved = await invoke('resize_widget', args);
+      if (mine === seq && saved && saved.id === state.id) applyConfig(saved);
+    } catch (err) {
+      console.error('[widget] resize_widget (edge)', err);
+    }
+  };
+
+  const schedule = () => {
+    if (timer) return;
+    timer = setTimeout(() => { timer = 0; if (active) send(); }, 45);
+  };
+
+  const onMove = (ev) => {
+    if (!active) return;
+    const dx = ev.screenX - startX;
+    const dy = ev.screenY - startY;
+    let w = startW, h = startH, x = startScreenX, y = startScreenY;
+    if (right) w = startW + dx;
+    if (bottom) h = startH + dy;
+    if (left) { w = startW - dx; x = startScreenX + dx; }
+    if (top) { h = startH - dy; y = startScreenY + dy; }
+    if (left && w < MIN_W) { x = startScreenX + (startW - MIN_W); w = MIN_W; }
+    if (top && h < MIN_H) { y = startScreenY + (startH - MIN_H); h = MIN_H; }
+    w = Math.round(w);
+    h = Math.round(h);
+    if (right) w = Math.max(MIN_W, Math.min(4000, w));
+    if (bottom) h = Math.max(MIN_H, Math.min(2000, h));
+    if (w === lastW && h === lastH && x === lastX && y === lastY) return;
+    lastW = w; lastH = h; lastX = x; lastY = y;
+    schedule();
+  };
+
+  const cleanup = () => {
+    clearTimeout(timer);
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onCancel);
+    try { root.releasePointerCapture(e.pointerId); } catch { /* */ }
+  };
+
+  const finish = () => {
+    active = false;
+    cleanup();
+    state.edgeResize = false;
+    root.style.cursor = '';
+  };
+  const onUp = () => {
+    if (!active) return;
+    finish();
+    if (lastW !== sentW || lastH !== sentH || lastX !== sentX || lastY !== sentY) send();
+  };
+  const onCancel = () => { if (active) finish(); };
+
+  try { root.setPointerCapture(e.pointerId); } catch { /* */ }
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onCancel);
+}
+
 // ------------------------------------------------------------------ eventi finestra / documento
 
 function onRootPointerDown(e) {
   if (e.button !== 0) return;
+  if (state.edgeResize) return;
   if (isHud() || (state.config && state.config.locked)) return;
   const target = e.target;
   if (!target || !target.closest) return;
@@ -834,6 +999,9 @@ async function boot() {
   // maniglia + listener
   createResizeHandle();
   winEl.addEventListener('mousedown', onRootPointerDown);
+  winEl.addEventListener('pointermove', onRootPointerMove);
+  winEl.addEventListener('pointerleave', onRootPointerLeave);
+  winEl.addEventListener('pointerdown', onEdgePointerDown, true);
   document.addEventListener('contextmenu', onContextMenu);
   document.addEventListener('pointerdown', onDocPointerDownCapture, true);
   document.addEventListener('keydown', onDocKeyDownCapture, true);

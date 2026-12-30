@@ -2,7 +2,7 @@
 
 Riscrittura da zero di **HW Widget Next** in **Rust + Tauri 2**: widget di monitoraggio per Windows 11 con materiale Acrylic/Mica, grafici in tempo reale, cinque layout fedeli all'originale e un **nuovo Hub di controllo** — «Banco di misura» — interamente ridisegnato.
 
-- **Prodotto**: HW Widget Rs 2.1.0 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
+- **Prodotto**: HW Widget Rs 2.2.0 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
 - **Dati**: `%LOCALAPPDATA%\HWWidgetRs`, isolati dalla vecchia HWWidget (override `--data-dir`).
 - **Primo avvio**: se il profilo è nuovo e esiste `%APPDATA%\HWWidget`, vengono importati automaticamente i **soli widget** della HWWidget classica (stessi colori, layout, posizioni, scala; chiavi, backup e preferenze esclusi).
 - **Segreti**: `%LOCALAPPDATA%\HWWidgetRs\secrets.dat` (magic `HWR1` + DPAPI CurrentUser + entropia applicativa). Nessun backup.
@@ -21,10 +21,10 @@ Riscrittura da zero di **HW Widget Next** in **Rust + Tauri 2**: widget di monit
 | Grafici | Area, Linea, Barre, Scalini; 30 s → 10 min; 0,5/1/2 s; auto-scala; gradiente |
 | Layout | Righe compatte, Card per elemento, Tessere, Pannello, Pannello + grafici |
 | Hub | «Banco di misura»: Plancia, editor Widget con palco 1:1, Aggiungi con miniature vive, Aspetto, AI & provider, Impostazioni |
-| Widget | drag, ridimensionamento, adatta altezza, posizione persistente (monitor + offset), angoli arrotondati nativi, tema, materiali, colori, opacità, scala, menu contestuale |
+| Widget | drag, ridimensionamento dai bordi/angoli (7 px) o dalla maniglia, adatta altezza, posizione persistente (monitor + offset), angoli arrotondati nativi, menu contestuale con blocco posizione/dimensioni, sempre in primo piano, tieni sul desktop (Win+D), reimposta posizione; tema, materiali, colori, opacità, scala |
 | AI | DeepSeek saldo + uso/costi (token manuale), OpenAI/Anthropic costi mese/settimana, token dai log locali Codex/Claude, budget per provider |
-| Shell | tray, doppio clic Hub, hotkey HUD `Ctrl+Alt+H` (fallback `Ctrl+Shift+H`), avvio con Windows, click-through/HUD per widget |
-| Sicurezza | DPAPI, niente segreti in UI/log, HTTPS fisso, no redirect, risposte max 4 MB, timeout 20 s, solo widget importati dal legacy |
+| Shell | tray, doppio clic Hub, hotkey HUD `Ctrl+Alt+H` (fallback `Ctrl+Shift+H`), avvio con Windows, click-through/HUD per widget, aggiornamenti automatici firmati |
+| Sicurezza | DPAPI, niente segreti in UI/log, HTTPS fisso, no redirect, risposte max 4 MB, timeout 20 s, aggiornamenti verificati (SHA-256 + ECDSA P-256), solo widget importati dal legacy |
 
 ## Requisiti e build
 
@@ -74,6 +74,15 @@ HWWidgetRs.exe --version
 - `--selftest` esegue controlli offline in una cartella temporanea rimossa al termine.
 - HUD/clic attraverso: lo stato vive in ogni widget (`clickThrough`), come nella versione classica. `Ctrl+Alt+H` (oppure `Ctrl+Shift+H`) inverte tutti i widget aperti; il tray imposta tutti; il menu contestuale del widget attiva/disattiva solo quel widget. In HUD i widget non ricevono clic, il tray resta accessibile.
 
+### Aggiornamenti automatici
+
+- L'app controlla all'avvio (dopo ~8 s) e ogni 6 ore l'ultima release GitHub di `renegadeFree/HWWidget` se `autoUpdate` è attivo (default). Se esiste una versione più nuova scarica `HWWidgetRs.exe`, verifica **dimensione, SHA-256 e firma ECDSA P-256** (chiave pubblica incorporata in `update.rs`), sostituisce l'eseguibile e si riavvia. Un aggiornamento non valido o non firmato viene rifiutato.
+- In **Hub → Impostazioni → Aggiornamenti**: switch «Aggiornamenti automatici», stato, note della release, «Controlla ora», «Installa aggiornamento».
+- Firma e pubblicazione: la chiave privata P-256 sta in `%USERPROFILE%\.hwwidget\release-key.pem` (fuori dal repository, ACL utente; backup `release-key.backup.pem`); la pubblica è in `src-tauri/src/update.rs` con fingerprint `48b1f8e74872246a3748177bc5c4a0b14603884889617a2398cce5ce44a39c6d`. Flusso di rilascio: `build.ps1 -Target all` → `scripts\sign-release.ps1 -Exe dist\HWWidgetRs.exe -Version X.Y.Z -Notes "…"` → commit, tag, push → `scripts\publish-release.ps1 -Version X.Y.Z`. La release deve includere `update.json`; viene marcata come latest.
+- Installazione per-utente: `scripts\install.ps1` (copia in `%LOCALAPPDATA%\Programs\HWWidgetRs`, collegamento Start, autostart, avvio; nessun admin).
+- Test/diagnostica: `HWWIDGET_UPDATE_FEED` può puntare a un JSON «latest release» locale (`http://127.0.0.1:<porta>` / `localhost`) o GitHub; firma, hash e versione più nuova restano obbligatori.
+- Limite: nessun certificato Authenticode CA disponibile; la build è autenticata dalla firma di release P-256 (non da SmartScreen).
+
 ### Configurazione AI e DeepSeek
 
 In **Hub → AI & provider**:
@@ -104,7 +113,7 @@ rust/
       sensors/mod.rs          CPU, GPU (NVML), RAM (SMBIOS), disco, rete, storico
       ai/                     DeepSeek, OpenAI/Anthropic, log CLI, HTTP fail-closed
       windows.rs, native_win.rs (DWM/Acrylic legacy, stile finestra, monitor), hud.rs,
-      hotkey.rs, autostart.rs, clipboard.rs, ai_task.rs, selftest.rs
+      hotkey.rs, autostart.rs, clipboard.rs, ai_task.rs, update.rs (updater firmato), selftest.rs
   ui/
     hub.html/.css/.js         nuovo Hub «Banco di misura»
     widget.html/.css/.js      finestra widget + menu contestuale
@@ -112,6 +121,9 @@ rust/
     shared/charts.js          sparkline e barre giornaliere (Canvas 2D)
     shared/widget-renderer.js renderer unico per widget, palco e miniature
   scripts/make_icon.py        generazione icona
+  scripts/sign-release.ps1    firma release (update.json + .sha256), chiave in %USERPROFILE%\.hwwidget
+  scripts/publish-release.ps1 release GitHub con asset firmati e latest
+  scripts/install.ps1         installazione per-utente (Programs, Start, autostart)
 docs/REWRITE/                 piano, spec, design, contratto, architettura, verifica
 ```
 
@@ -121,7 +133,7 @@ docs/REWRITE/                 piano, spec, design, contratto, architettura, veri
 - La WebView2 renderizza **solo** asset locali (`ui/`), con CSP `default-src 'self'` e nessuna connessione esterna; tutte le richieste di rete sono nel backend Rust verso endpoint fissi HTTPS.
 - Risposte limitate a 4 MB, timeout 20 s, niente redirect automatici, nessun header di autenticazione su host diversi, nessun dump di risposte o segreti nei log.
 - `--import-legacy` copia solo i JSON dei widget; chiavi e profili della vecchia app non vengono toccati.
-- Aggiornamenti automatici **disattivati** in questa build: nessun feed né chiave pubblica incorporati. La pagina Impostazioni lo dichiara.
+- Aggiornamenti automatici **attivi e firmati**: controllo di `releases/latest` su GitHub (senza token), download solo da host GitHub in allowlist, verifica SHA-256 + firma ECDSA P-256 con chiave pubblica incorporata; un artefatto manomesso o non firmato non viene installato. Il manifest `update.json` (max 256 KB) e l'exe (max 64 MB) sono firmati/verificati; la versione deve essere strettamente più nuova. Un `HWWIDGET_UPDATE_FEED` esplicito consente un feed di prova locale (solo loopback in HTTP), sempre con verifica della firma.
 - Limite dichiarato: DPAPI e ACL non isolano da malware che gira nello stesso account. Vedi [05_SICUREZZA.md](../docs/REWRITE/05_SICUREZZA.md).
 
 ## Limiti dell'iterazione
@@ -129,8 +141,9 @@ docs/REWRITE/                 piano, spec, design, contratto, architettura, veri
 - WebView2 è un prerequisito runtime (non più binario singolo senza runtime); il guscio e i pannelli del Hub sono opachi, il vetro vive sui widget.
 - I segreti usano un nuovo formato `HWR1` e non vengono migrati dalla vecchia app (isolamento deliberato).
 - GPU solo NVIDIA via NVML; engine per-engine non esposti (lista vuota); il tasso disco somma i volumi (possibile doppio conteggio su partizioni dello stesso disco).
-- Aggiornamenti firmati e installer non inclusi; localizzazione IT/EN per le nuove superfici (le altre 12 lingue storiche non sono tradotte in questa iterazione).
-- `keepOnDesktop`/Win+D non è applicato: i widget non restano sopra il desktop quando si preme Win+D. Posizione e dimensioni sono persistite come nella versione classica (monitor + offset relativo all'area di lavoro), quindi il ripristino multi-monitor funziona.
-- I widget usano `WS_EX_NOACTIVATE` (come la classica, per evitare il bordo accento di Windows quando sono attivi): il menu contestuale si usa col mouse, `Esc` e la tastiera non raggiungono la finestra del widget; l'Hub resta una finestra normale.
+- Aggiornamenti automatici inclusi e firmati (vedi sopra); nessun installer MSI: installazione per-utente con `scripts\install.ps1`. Localizzazione IT/EN per le nuove superfici (le altre 12 lingue storiche non sono tradotte in questa iterazione).
+- `keepOnDesktop`/Win+D è applicato (owner sul desktop shell): i widget restano visibili con Win+D. Posizione e dimensioni sono persistite come nella versione classica (monitor + offset relativo all'area di lavoro), quindi il ripristino multi-monitor funziona.
+- I widget usano `WS_EX_NOACTIVATE` (come la classica): il menu contestuale si usa col mouse, `Esc` e la tastiera non raggiungono la finestra del widget; l'Hub resta una finestra normale. Un click sulla WebView2 può far disegnare da Windows il sottile bordo accento (arancione su questo PC) lungo il perimetro arrotondato; in HUD non compare.
+- La 2.2.0 va installata una volta: le versioni precedenti non contengono l'updater.
 
 Dettagli e verifiche: [00_PIANO.md](../docs/REWRITE/00_PIANO.md), [04_ARCHITETTURA.md](../docs/REWRITE/04_ARCHITETTURA.md), [06_VERIFICA.md](../docs/REWRITE/06_VERIFICA.md).

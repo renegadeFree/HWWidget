@@ -86,6 +86,7 @@ const TEXT = {
     total: 'Totale', available: 'disponibile', unavailable: 'non disponibile',
     noProvider: 'Nessun fornitore attivo',
     dsHint: 'token di utilizzo non impostato o non valido · Hub → AI & provider',
+    dsBalanceHint: 'saldo non letto: controlla la chiave API DeepSeek in Hub → AI & provider',
     details: 'Dettagli', refresh: 'Aggiorna saldo, token e API', waiting: 'in attesa…',
     totalRow: 'Totale', cores: 'Core', engine: 'Engine', disks: 'Dischi',
     frequency: 'Frequenza', memory: 'Memoria', adapter: 'Adattatore', link: 'Link',
@@ -111,6 +112,7 @@ const TEXT = {
     total: 'Total', available: 'available', unavailable: 'unavailable',
     noProvider: 'No active provider',
     dsHint: 'usage token not set or invalid · Hub → AI & provider',
+    dsBalanceHint: 'balance not read: check the DeepSeek API key in Hub → AI & provider',
     details: 'Details', refresh: 'Refresh balance, tokens and API', waiting: 'waiting…',
     totalRow: 'Total', cores: 'Core', engine: 'Engine', disks: 'Disks',
     frequency: 'Frequency', memory: 'Memory', adapter: 'Adapter', link: 'Link',
@@ -896,8 +898,21 @@ export function createWidgetView(options = {}) {
         ctotal.textContent = '';
       }
       const hasUsage = typeof d.usageOk === 'boolean' ? d.usageOk : (models.length > 0 || days.length > 0);
-      hint.hidden = !!hasUsage;
-      hint.textContent = hasUsage ? '' : S.dsHint;
+      // Il suggerimento dice cosa manca: prima il token, poi (se l'uso funziona ma il
+      // saldo no) il motivo riportato dal backend, es. chiave API non valida.
+      let hintText = '';
+      if (!hasUsage) {
+        hintText = S.dsHint;
+      } else if (!hasBalance) {
+        const saldoPart = String(d.status || '')
+          .split(' · ')
+          .map((x) => x.trim())
+          .find((x) => /^DeepSeek saldo/i.test(x));
+        hintText = saldoPart || S.dsBalanceHint;
+      }
+      hint.hidden = !hintText;
+      hint.textContent = hintText;
+      hint.title = hintText;
     });
     return block;
   }

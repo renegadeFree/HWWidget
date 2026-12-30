@@ -113,13 +113,13 @@ pub fn run() -> i32 {
         language: "xx".into(),
         ai_refresh_minutes: 7,
         autostart: false,
-        check_updates_startup: true,
+        auto_update: true,
         ..Default::default()
     }
     .sanitized();
     check(
-        "preferenze: lingua, intervallo, update spenti",
-        prefs.language == "it" && prefs.ai_refresh_minutes == 15 && !prefs.check_updates_startup,
+        "preferenze: lingua, intervallo, aggiornamenti automatici",
+        prefs.language == "it" && prefs.ai_refresh_minutes == 15 && prefs.auto_update,
         "normalizzazione errata",
     );
     check(

@@ -27,7 +27,9 @@ pub const MAX_PREFS_BYTES: u64 = 64 * 1024;
 pub struct Preferences {
     pub language: String,
     pub ai_refresh_minutes: u32,
-    pub check_updates_startup: bool,
+    /// Aggiornamenti automatici: controllo all'avvio e ogni 6 h, download, verifica
+    /// della firma e installazione con riavvio. Attivo di default.
+    pub auto_update: bool,
     pub autostart: bool,
     pub hud_hotkey: String,
     pub reduce_motion: bool,
@@ -44,7 +46,7 @@ impl Default for Preferences {
         Self {
             language: "it".into(),
             ai_refresh_minutes: 15,
-            check_updates_startup: false,
+            auto_update: true,
             autostart: false,
             hud_hotkey: "Ctrl+Alt+H".into(),
             reduce_motion: false,
@@ -65,8 +67,7 @@ impl Preferences {
         if ![5, 15, 60, 180].contains(&self.ai_refresh_minutes) {
             self.ai_refresh_minutes = 15;
         }
-        // In questa build gli aggiornamenti automatici restano spenti.
-        self.check_updates_startup = false;
+        // auto_update resta la scelta dell'utente (default: attivo).
         self.hud_hotkey = clean_text(&self.hud_hotkey, 32);
         if self.hud_hotkey.is_empty() {
             self.hud_hotkey = "Ctrl+Alt+H".into();
@@ -664,10 +665,16 @@ mod tests {
 
     #[test]
     fn preferences_defaults_and_clamps() {
-        let p = Preferences { language: "de".into(), ai_refresh_minutes: 7, check_updates_startup: true, ..Default::default() }.sanitized();
+        let p = Preferences { language: "de".into(), ai_refresh_minutes: 7, auto_update: false, ..Default::default() }.sanitized();
         assert_eq!(p.language, "it");
         assert_eq!(p.ai_refresh_minutes, 15);
-        assert!(!p.check_updates_startup);
+        assert!(!p.auto_update);
+        // Default: aggiornamenti automatici attivi.
+        assert!(Preferences::default().auto_update);
+        // Un vecchio preferences.json senza autoUpdate (ma con checkUpdatesStartup=false)
+        // ricade sul default attivo: l'aggiornamento abilita gli aggiornamenti automatici.
+        let old: Preferences = serde_json::from_str(r#"{"language":"it","aiRefreshMinutes":5,"checkUpdatesStartup":false}"#).unwrap();
+        assert!(old.auto_update);
     }
 
     #[test]

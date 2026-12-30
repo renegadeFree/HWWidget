@@ -210,12 +210,16 @@ pub fn create_or_show_widget(app: &AppHandle, state: &AppState, cfg: &WidgetConf
     let _ = win.show();
     reapply_widget_styles(app, &cfg.id);
     if let Ok(hwnd) = win.hwnd() {
+        native_win::set_desktop_owner(hwnd.0, cfg.keep_on_desktop);
         // WebView2/tao possono ripristinare lo stile durante l'inizializzazione iniziale:
         // si riapplica poco dopo, come garanzia (come lo stile impostato in WPF).
         let raw = hwnd.0 as isize;
+        let keep = cfg.keep_on_desktop;
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(500));
-            native_win::set_widget_styles(raw as *mut std::ffi::c_void);
+            let h = raw as *mut std::ffi::c_void;
+            native_win::set_widget_styles(h);
+            native_win::set_desktop_owner(h, keep);
         });
     }
 }
@@ -243,6 +247,49 @@ pub fn apply_widget_window(app: &AppHandle, state: &AppState, cfg: &WidgetConfig
     apply_backdrop(&win, state, cfg);
     let _ = win.show();
     reapply_widget_styles(app, &cfg.id);
+    if let Ok(hwnd) = win.hwnd() {
+        native_win::set_desktop_owner(hwnd.0, cfg.keep_on_desktop);
+    }
+}
+
+/// «Reimposta posizione» del menu contestuale: come la classica (`HasPos = false` +
+/// `RestorePosition`), riporta il widget nella posizione a cascata in alto a destra
+/// del monitor primario e salva monitor + offset.
+pub fn reset_widget_position(
+    app: &AppHandle,
+    state: &AppState,
+    id: &str,
+) -> Result<WidgetConfig, String> {
+    let mut cfg = state.widget(id).ok_or_else(|| "widget non trovato".to_string())?;
+    let Some(win) = app.get_webview_window(&widget_label(id)) else {
+        return Err("finestra widget non trovata".into());
+    };
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let w_px = (cfg.width * scale).round() as i32;
+    let h_px = (cfg.height * scale).round() as i32;
+    let index = state
+        .widgets
+        .lock()
+        .map(|list| list.iter().filter(|w| !w.closed && w.id != cfg.id).count())
+        .unwrap_or(0);
+    let area = native_win::primary_area().ok_or_else(|| "monitor primario non disponibile".to_string())?;
+    let step = index as i32 * 30;
+    let max_x = area.right.saturating_sub(w_px).max(area.left);
+    let max_y = area.bottom.saturating_sub(h_px).max(area.top);
+    let x = (area.right - w_px - (24.0 * scale) as i32 - step).clamp(area.left, max_x);
+    let y = (area.top + (24.0 * scale) as i32 + step).clamp(area.top, max_y);
+    let _ = win.set_position(PhysicalPosition::new(x, y));
+    cfg.has_position = true;
+    cfg.monitor = Some(area.device.clone());
+    cfg.offset_x = (x - area.left) as f64;
+    cfg.offset_y = (y - area.top) as f64;
+    let saved = store::save_widget(&state.paths, &cfg)?;
+    state.update_widget_in_memory(saved.clone());
+    let _ = app.emit("widget-config", &saved);
+    if let Ok(list) = state.widgets.lock() {
+        let _ = app.emit("widgets-changed", &*list);
+    }
+    Ok(saved)
 }
 
 pub fn destroy_widget_window(app: &AppHandle, id: &str) {
