@@ -52,7 +52,19 @@
   letto; ripristinato secrets → retry automatico (senza refresh manuale) riuscito ~22 s
   dopo il fallimento (recupero osservato a +31 s dal ripristino); hint del widget
   «dati non aggiornati · ultimo aggiornamento 22:23 · saldo non letto: …».
-- <verifica reale 2.7.0 — da completare>
+- **Aggiornamento reale 2.6.0 → 2.7.0 (GitHub) e profilo reale 2.7.0**: la 2.6.0
+  installata (`72d627c1…`, 5.303.296 byte) avviata sul profilo reale passa a `ea68e255…`
+  (5.306.880 byte); il download/installazione ha richiesto più tempo del consueto (~90 s:
+  a ~85 s dall'avvio l'exe era ancora 2.6.0, subito dopo 2.7.0), `HWWidgetRs.old.exe`
+  rimosso. Profilo reale: `main` 326×998 `locked=true`, `clickThrough=false`,
+  `panelgraph`, offset (17,16); `w4` `locked=true`, `clickThrough=false`,
+  `panelgraph`, offset (361,17) (dimensioni rilevate 322×450 durante la verifica);
+  `w2/w3/w5` chiusi; `aiRefreshMinutes=5`, `autoUpdate=true`. Sul profilo reale 2.7.0:
+  prima lettura AI riuscita in ~35 s con `usageOk=true`, `usageStale=false`,
+  `status=""`, saldo `$13,70`, 2 modelli, 31 giorni, hint nascosto, righe
+  `deepseek-flash`/`V4 Pro` e grafico «Consumo» visibili (oggi `$6,18`, mese `$18,00`);
+  refresh manuale completato in ~25 s con `usageOk=true`, `usageStale=false`, `status=""`,
+  saldo `$13,70`, oggi `$6,20`, mese `$18,02`, 2 modelli, 31 giorni.
 - Dettagli in [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
 
 ## 2.6.0 — 30 dicembre 2026
