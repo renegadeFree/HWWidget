@@ -1,4 +1,4 @@
-# HW Widget Rs 2.5.1
+# HW Widget Rs 2.5.2
 
 Widget di monitoraggio per Windows 11 con materiale Acrylic/Mica, grafici in tempo reale,
 cinque layout fedeli alla versione classica e un nuovo Hub di controllo — «Banco di misura».
@@ -9,7 +9,7 @@ l'implementazione .NET 10/WPF della 2.0.0, che resta nel repository (`src/`, `te
 [`rust/`](rust/README.md)).
 
 - **Ramo**: `fork/hwwidget-next` (la versione classica resta su `main`, tag `v1.2.4`).
-- **Prodotto**: HW Widget Rs 2.5.1 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
+- **Prodotto**: HW Widget Rs 2.5.2 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
 - **Dati**: `%LOCALAPPDATA%\HWWidgetRs`, isolati dalla vecchia HWWidget (override `--data-dir`).
 - **Primo avvio**: se il profilo è nuovo, importa automaticamente i **widget** da
   `%APPDATA%\HWWidget` (colori, layout, posizioni, scala; sbloccati) e, sempre una sola
@@ -40,7 +40,7 @@ profilo non ha una chiave DeepSeek valida viene importata quella `sk-…` della 
 classica: il **Saldo** torna visibile senza reinserire nulla. In alternativa (o per
 reimportare) **Hub → AI & provider → «Importa dalla versione classica»**.
 
-## Cosa c'è nella 2.5.1
+## Cosa c'è nella 2.5.2
 
 | Area | Cosa fa |
 |---|---|
@@ -125,7 +125,7 @@ HWWidgetRs.exe --version
 ## Struttura
 
 ```text
-rust/                     applicazione 2.5.1 (Rust + Tauri 2)
+rust/                     applicazione 2.5.2 (Rust + Tauri 2)
   src-tauri/              backend Rust (sensori, AI, store, finestre, DWM, selftest)
   ui/                     Hub «Banco di misura» + widget + renderer condiviso
   build.ps1               check / test / build / selftest / dist

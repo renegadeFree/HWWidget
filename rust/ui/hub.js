@@ -2335,7 +2335,7 @@ Object.assign(STR, {
   'editor.beh.softwareRender': ['Rendering CPU', 'CPU rendering'],
   'editor.beh.softwareRenderHelp': ['Usa il rendering software per ridurre l’uso della GPU (overlay FPS NVIDIA).', 'Uses software rendering to reduce GPU load (NVIDIA FPS overlay).'],
   'editor.beh.showSecondary': ['Metriche estese', 'Extended metrics'],
-  'editor.beh.showSecondaryHelp': ['Accanto alla ⓘ di ogni sezione mostra frequenza e watt (CPU, GPU), temperatura e RPM (disco), GB (RAM), link (rete); in Righe/Card/Tessere le stesse voci sono nelle righe. Come il monitor di Argus.', 'Next to each section’s ⓘ shows frequency and watts (CPU, GPU), temperature and RPM (disk), GB (RAM), link (net); in Rows/Cards/Tiles the same readings are in the rows. Like the Argus monitor.'],
+  'editor.beh.showSecondaryHelp': ['Nella riga del titolo, allineate a destra (dopo la ⓘ): frequenza e watt (CPU, GPU), temperatura e RPM (disco), GB (RAM), link (rete); in Righe/Card/Tessere le stesse voci sono nelle righe. Come il monitor di Argus.', 'In the title row, right-aligned (after the ⓘ): frequency and watts (CPU, GPU), temperature and RPM (disk), GB (RAM), link (net); in Rows/Cards/Tiles the same readings are in the rows. Like the Argus monitor.'],
   'editor.beh.monitor': ['Monitor', 'Monitor'],
   'editor.beh.monitorHelp': ['Il widget si apre sul monitor principale; la posizione si regola trascinando la finestra.', 'The widget opens on the primary monitor; drag the window to reposition it.'],
   'editor.beh.monitorMain': ['Principale', 'Primary'],

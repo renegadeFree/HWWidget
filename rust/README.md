@@ -2,7 +2,7 @@
 
 Riscrittura da zero di **HW Widget Next** in **Rust + Tauri 2**: widget di monitoraggio per Windows 11 con materiale Acrylic/Mica, grafici in tempo reale, cinque layout fedeli all'originale e un **nuovo Hub di controllo** — «Banco di misura» — interamente ridisegnato.
 
-- **Prodotto**: HW Widget Rs 2.5.1 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
+- **Prodotto**: HW Widget Rs 2.5.2 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
 - **Dati**: `%LOCALAPPDATA%\HWWidgetRs`, isolati dalla vecchia HWWidget (override `--data-dir`).
 - **Primo avvio**: se il profilo è nuovo e esiste `%APPDATA%\HWWidget`, vengono importati automaticamente i **widget** della HWWidget classica (stessi colori, layout, posizioni, scala; sbloccati); le chiavi classiche si importano una sola volta se il nuovo profilo non ha una chiave DeepSeek `sk-` valida (backup e preferenze esclusi).
 - **Segreti**: `%LOCALAPPDATA%\HWWidgetRs\secrets.dat` (magic `HWR1` + DPAPI CurrentUser + entropia applicativa). Nessun backup.

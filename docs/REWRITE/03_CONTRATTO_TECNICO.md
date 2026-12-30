@@ -69,7 +69,7 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 ### Bootstrap
 ```json
 {
-  "version": "2.5.1",
+  "version": "2.5.2",
   "paths": { "dataDir": "…", "widgetsDir": "…", "secretsFile": "…" },
   "widgets": [WidgetConfig],
   "prefs": Preferences,

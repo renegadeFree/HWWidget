@@ -1,5 +1,21 @@
 # Changelog — HW Widget Next
 
+## 2.5.2 — 30 dicembre 2026
+
+### Corretto
+
+- **Testo di aiuto del Hub**: l'interruttore «Metriche estese» (Comportamento) ora
+  descrive l'allineamento effettivo — «Nella riga del titolo, allineate a destra (dopo
+  la ⓘ)…» (EN: «In the title row, right-aligned (after the ⓘ)…») — invece di «Accanto
+  alla ⓘ…». Solo testo IT/EN in `hub.js`: nessun cambiamento funzionale rispetto alla
+  2.5.1.
+
+### Verifiche
+
+- 63 test Rust + selftest 13/13; aggiornamento reale 2.5.1 → 2.5.2 e verifica su
+  profilo reale (etichetta e suggerimento aggiornati nell'editor; metriche estese sempre
+  allineate a destra). Dettagli in [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
+
 ## 2.5.1 — 30 dicembre 2026
 
 ### Corretto
