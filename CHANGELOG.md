@@ -43,6 +43,12 @@
   ripristino; ciclo HUD on/off dalla voce del menu verificato (config `clickThrough`
   coerente); grafico DeepSeek adattato via IPC e dal Hub editor (316×650 → 628/628,
   extra 190 px). Dettagli e screenshot in [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
+- Aggiornamento reale della 2.3.0 installata → 2.4.0 da GitHub: exe sostituito in ~11 s,
+  riavvio, profilo reale intatto (main 326×998 e w4 316×456, entrambi in clic attraverso);
+  sul profilo reale: tasto destro su w4 e main → menu, «Apri Hub» → azione e ripristino
+  del clic attraverso, DeepSeek 316×700 → 678/678 px con grafico 320 px (poi ripristinato
+  316×456). Screenshot `widget-hud-menu.png` e `widget-deepseek-adattato.png` dal profilo
+  reale.
 
 ## 2.3.0 — 30 dicembre 2026
 
