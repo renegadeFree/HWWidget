@@ -57,11 +57,11 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 | `widget-config` | `WidgetConfig` | tutti (filtrare per `id`) |
 | `preferences-changed` | `Preferences` | tutti |
 | `secrets-changed` | `SecretsStatus` | tutti |
-| `fit-request` | `null` | solo alla finestra `widget-<id>` |
-| `backdrop-applied` | `{ id, applied }` | tutti (widget filtra per id) |
+| `fit-request` | `null` | solo alla finestra `widget-<id>` (`emit_to(EventTarget::webview_window("widget-<id>"))`; listener JS sul target `WebviewWindow`) |
+| `backdrop-applied` | `{ id, applied }` | solo alla finestra `widget-<id>` (`emit_to`; listener JS sul target `WebviewWindow`) |
 | `hud-changed` | `boolean` | tutti; riepilogo «almeno un widget in HUD» (i widget usano `config.clickThrough` da `widget-config`) |
-| `hud-menu-open` | `{ x, y }` | solo al widget: l'hook globale (`WH_MOUSE_LL`) ha rilevato il tasto destro su un widget in clic attraverso visibile; il clic attraverso è già sospeso, la WebView apre il menu contestuale alle coordinate client logiche `x,y` |
-| `hud-menu-close` | `null` | solo al widget: chiudi il menu aperto in HUD (il backend ha già ripristinato il clic attraverso) |
+| `hud-menu-open` | `{ x, y }` | solo al widget cliccato (`emit_to(EventTarget::webview_window("widget-<id>"))`; listener JS sul target `WebviewWindow`): l'hook globale (`WH_MOUSE_LL`) ha rilevato il tasto destro su un widget in clic attraverso visibile; il clic attraverso è già sospeso, la WebView apre il menu contestuale alle coordinate client logiche `x,y` |
+| `hud-menu-close` | `null` | solo al widget che ha il menu (`emit_to`): chiudi il menu aperto in HUD (il backend ha già ripristinato il clic attraverso) |
 | `update-status` | `UpdateStatus` | tutti (l'Hub aggiorna la sezione Aggiornamenti) |
 
 ## 4. Forme dati
@@ -69,7 +69,7 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 ### Bootstrap
 ```json
 {
-  "version": "2.3.0",
+  "version": "2.5.0",
   "paths": { "dataDir": "…", "widgetsDir": "…", "secretsFile": "…" },
   "widgets": [WidgetConfig],
   "prefs": Preferences,
@@ -89,10 +89,12 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 `UpdateStatus` = `{ state: "idle"|"checking"|"available"|"downloading"|"up_to_date"|"error", currentVersion, latestVersion, notes, publishedAt, error, progress, auto }`.
 `WidgetBootstrap` = `{ config, snapshot, history, ai, language, hudActive, backdropApplied }`. `hudActive` nel Bootstrap dell'Hub è il riepilogo; lo stato HUD effettivo di ogni widget è `config.clickThrough` (come `WidgetConfig.ClickThrough` classico).
 
-**HUD e menu contestuale**: con `config.clickThrough=true` il widget resta trasparente al mouse (clic sinistro e hover passano attraverso). Il tasto destro sopra un widget in clic attraverso **visibile** (non coperto) viene intercettato dall'hook globale di `hud_menu.rs`: il tasto destro è soppresso per la finestra sottostante, il clic attraverso del solo widget è sospeso (senza modificare `config.clickThrough`) e il widget riceve `hud-menu-open` con le coordinate client; alla chiusura del menu (azione scelta, clic fuori, `hud_menu_closed`, cambio HUD o chiusura) il clic attraverso viene ripristinato. La zona del menu è quella del widget: un clic fuori dal rettangolo del widget chiude il menu e passa alla finestra sottostante.
+**HUD e menu contestuale**: con `config.clickThrough=true` il widget resta trasparente al mouse (clic sinistro e hover passano attraverso). Il tasto destro sopra un widget in clic attraverso **visibile** (non coperto) viene intercettato dall'hook globale di `hud_menu.rs`: il tasto destro è soppresso per la finestra sottostante, il clic attraverso del solo widget è sospeso (senza modificare `config.clickThrough`) e il widget cliccato riceve `hud-menu-open` con le coordinate client; alla chiusura del menu (azione scelta, clic fuori, `hud_menu_closed`, cambio HUD o chiusura) il clic attraverso viene ripristinato. Gli eventi di finestra sono **mirati** con `emit_to(EventTarget::webview_window("widget-<id>"))` (l'`emit` di Tauri 2 invierebbe a tutti i target) e i listener JS corrispondenti sono registrati con target `{ kind: "WebviewWindow", label: "widget-<id>" }`: il menu si apre solo sul widget cliccato. La zona del menu è quella del widget: un clic fuori dal rettangolo del widget chiude il menu e passa alla finestra sottostante.
 
 ### WidgetConfig (schema 2, camelCase)
 Campi: `schema`, `id`, `name`, `hasPosition`, `monitor`, `offsetX`, `offsetY`, `width`, `height`, `showNetwork`, `showCpu`, `showGpu`, `showRam`, `showDisk`, `showAi`, `showDeepSeek`, `showSecondary`, `showTitle`, `aiProviders`, `aiBudgets`, `order`, `layout` (`rows|cards|tiles|panel|panelgraph`), `graphStyle` (`area|line|bars|step`), `theme` (`system|dark|light`), `backdrop` (`blur|mica|micaalt|acrylic|none`), `panelOpacity`, `textScale`, `rowScale`, `uiScale`, `colors`, `graphWidthScale`, `graphHeightScale`, `graphSeconds`, `intervalSeconds`, `topmost`, `keepOnDesktop`, `locked`, `clickThrough`, `closed`, `softwareRender`.
+
+`showSecondary` (default `true`) è l'interruttore **«Metriche estese»** per widget (Hub → editor → Comportamento). In `rows`/`cards`/`tiles` aggiunge le letture secondarie di `readout` (CPU % · GHz · W; GPU % · °C · GB · GHz · W; RAM % · GB · velocità; disco lettura · scrittura · °C · RPM; rete ↓ · ↑ · link). In `panel`/`panelgraph` i valori extra sono nella riga del titolo della sezione, subito a destra della ⓘ (CPU «GHz · W»; GPU «°C · GHz · W», con la memoria nella riga VRAM; RAM «GB», con la riga Uso in %; Disco «°C · RPM», con Lettura/Scrittura nella coppia di grafici; Rete «link», con Upload/Download nella coppia di grafici): nessuna riga o grafico aggiuntivo. Con `showSecondary=false` il pannello resta quello della 2.4.0 (GPU: Uso, Temp, VRAM; RAM: Uso in GB).
 
 ### Preferences
 `{ language: "it"|"en", aiRefreshMinutes: 5|15|60|180, autoUpdate: true, autostart, hudHotkey, reduceMotion, theme: "system"|"dark"|"light", accent: "#RRGGBB", uiScale: 0.9|1|1.1|1.25, defaultBackdrop, defaultPanelOpacity, legacyKeysImported: false, lockedCleared: false }`. `autoUpdate` (default `true`) abilita controllo all'avvio/ogni 6 h, download, verifica e installazione automatica; un vecchio `checkUpdatesStartup` viene ignorato. `legacyKeysImported` e `lockedCleared` sono i flag delle migrazioni una-tantum della 2.3.0 (import chiavi classiche; sblocco dei widget ereditati con `locked=true`).
@@ -105,17 +107,17 @@ Campi: `schema`, `id`, `name`, `hasPosition`, `monitor`, `offsetX`, `offsetY`, `
 ```json
 {
   "capturedUtc": "2026-…Z",
-  "cpu": { "usagePercent": 18.2, "currentMhz": 4190, "maxMhz": 5400, "name": "…", "cores": [{ "name": "Core 0", "percent": 12.0 }] },
+  "cpu": { "usagePercent": 18.2, "currentMhz": 4190, "maxMhz": 5400, "powerW": 49.5, "name": "…", "cores": [{ "name": "Core 0", "percent": 12.0 }] },
   "gpu": { "available": true, "name": "NVIDIA GeForce RTX 3080 Ti", "usagePercent": 20, "memoryUtilizationPercent": 24, "vramUsedGb": 2.9, "vramTotalGb": 12.0, "temperatureC": 52, "powerW": 93, "powerLimitW": 350, "clockMhz": 1800, "deviceCount": 1, "engines": [] },
   "ram": { "usedGb": 22.1, "totalGb": 64.0, "usagePercent": 34.5, "speedText": "6000 MT/s" },
-  "disk": { "available": true, "readBytesPerSecond": 47000, "writeBytesPerSecond": 708000, "volumes": [{ "name": "C:", "totalGb": 931, "freeGb": 320 }] },
+  "disk": { "available": true, "readBytesPerSecond": 47000, "writeBytesPerSecond": 708000, "temperatureC": 47, "rpm": null, "volumes": [{ "name": "C:", "totalGb": 931, "freeGb": 320 }] },
   "network": { "downBytesPerSecond": 2700000, "upBytesPerSecond": 21000, "linkBitsPerSecond": 1000000000, "adapterName": "Ethernet", "adapterDescription": "…", "interfaces": [{ "alias": "Ethernet", "description": "…", "linkBitsPerSecond": 1000000000, "isPhysical": true }] }
 }
 ```
-Se un dato non è disponibile, il campo numerico è `0` e `available=false` (GPU/disco): la UI mostra `n/d`.
+Se un dato non è disponibile, il campo numerico è `0` e `available=false` (GPU/disco): la UI mostra `n/d`. `cpu.powerW` (watt del package RAPL, da `\Energy Meter(*)\Power`: `RAPL_Package0_PKG`, fallback somma `*_CORE`), `disk.temperatureC` (temperatura del disco fisico del volume di sistema via `StorageDeviceTemperatureProperty`, id 52) e `disk.rpm` sono opzionali e possono essere `null` (= `n/d`): RPM richiede SMART/ATA con privilegi amministrativi e non esiste per NVMe, quindi nell'app non elevata è sempre `null`.
 
 ### History
-`{ cpu, gpuUsage, gpuTemp, gpuVram, gpuPower, ram, diskRead, diskWrite, netDown, netUp }`, ciascuno array di `{ t, v }` (t epoch ms, v valore numerico: percentuali, GB, watt, byte/s). `get_history` restituisce gli ultimi N secondi (max 600).
+`{ cpu, cpuPower, gpuUsage, gpuTemp, gpuVram, gpuPower, gpuClock, ram, diskRead, diskWrite, diskTemp, netDown, netUp }`, ciascuno array di `{ t, v }` (t epoch ms, v valore numerico: percentuali, GB, watt, MHz, °C, byte/s; `0` quando la sorgente non è disponibile). `get_history` restituisce gli ultimi N secondi (max 600).
 
 ### AI
 `AiSnapshot` = `{ fetchedUtc, status, deep, deepseekBalance, deepseekValue, deepseekSpent, openaiWeek, openaiMonth, openaiWeekValue, openaiMonthValue, anthropicWeek, anthropicMonth, anthropicWeekValue, anthropicMonthValue, codexTokens, claudeTokens, codexTokensValue, claudeTokensValue, codexWeekTokens }`.

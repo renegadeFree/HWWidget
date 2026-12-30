@@ -8,16 +8,19 @@
 
 use crate::state::AppState;
 use crate::windows;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, EventTarget};
 
 /// Chiude il menu HUD aperto (se c'è), ripristina il clic attraverso e avvisa la WebView.
 pub fn close_menu(app: &AppHandle, state: &AppState) {
     let id = state.hud_menu.lock().ok().and_then(|mut m| m.take());
     if let Some(id) = id {
         restore(app, state, &id);
-        if let Some(win) = app.get_webview_window(&windows::widget_label(&id)) {
-            let _ = win.emit("hud-menu-close", ());
-        }
+        // Solo la WebView del widget che ha il menu: `emit` di Tauri invia a tutti i target.
+        let _ = app.emit_to(
+            EventTarget::webview_window(windows::widget_label(&id)),
+            "hud-menu-close",
+            (),
+        );
     }
 }
 
@@ -79,7 +82,7 @@ mod hook {
     use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
     use std::sync::mpsc::{self, Sender};
     use std::sync::{Mutex, OnceLock};
-    use tauri::{AppHandle, Emitter, Manager};
+    use tauri::{AppHandle, Emitter, EventTarget, Manager};
 
     type Hwnd = *mut c_void;
     type Hook = *mut c_void;
@@ -404,8 +407,13 @@ mod hook {
         }
         OPEN_HWND.store(hwnd as isize, Ordering::SeqCst);
         windows::set_widget_click_through(app, &id, false);
-        if let Some(win) = app.get_webview_window(&windows::widget_label(&id)) {
-            let _ = win.emit("hud-menu-open", serde_json::json!({ "x": pt.x, "y": pt.y }));
+        if app.get_webview_window(&windows::widget_label(&id)).is_some() {
+            // Invio mirato al solo widget cliccato: gli altri non devono aprire il menu.
+            let _ = app.emit_to(
+                EventTarget::webview_window(windows::widget_label(&id)),
+                "hud-menu-open",
+                serde_json::json!({ "x": pt.x, "y": pt.y }),
+            );
         } else {
             super::close_menu(app, state);
         }

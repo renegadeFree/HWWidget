@@ -70,6 +70,9 @@ pub struct CpuMetrics {
     pub usage_percent: f64,
     pub current_mhz: f64,
     pub max_mhz: f64,
+    /// Potenza del package RAPL in watt (contatore `\Energy Meter(*)\Power`); assente
+    /// se il sistema non espone il misuratore di energia.
+    pub power_w: Option<f64>,
     pub name: String,
     pub cores: Vec<CoreLoad>,
 }
@@ -106,6 +109,12 @@ pub struct DiskMetrics {
     pub available: bool,
     pub read_bytes_per_second: f64,
     pub write_bytes_per_second: f64,
+    /// Temperatura del disco che ospita il volume di sistema (°C), assente se il
+    /// driver non risponde alla query di temperatura.
+    pub temperature_c: Option<f64>,
+    /// Giri al minuto: leggibili solo via SMART/ATA con privilegi amministrativi
+    /// (come il servizio privilegiato di Argus); per NVMe non esiste. `None` = n/d.
+    pub rpm: Option<u32>,
     pub volumes: Vec<VolumeInfo>,
 }
 
@@ -143,13 +152,16 @@ pub struct SeriesPoint {
 #[serde(rename_all = "camelCase")]
 pub struct History {
     pub cpu: Vec<SeriesPoint>,
+    pub cpu_power: Vec<SeriesPoint>,
     pub gpu_usage: Vec<SeriesPoint>,
     pub gpu_temp: Vec<SeriesPoint>,
     pub gpu_vram: Vec<SeriesPoint>,
     pub gpu_power: Vec<SeriesPoint>,
+    pub gpu_clock: Vec<SeriesPoint>,
     pub ram: Vec<SeriesPoint>,
     pub disk_read: Vec<SeriesPoint>,
     pub disk_write: Vec<SeriesPoint>,
+    pub disk_temp: Vec<SeriesPoint>,
     pub net_down: Vec<SeriesPoint>,
     pub net_up: Vec<SeriesPoint>,
 }
@@ -209,13 +221,16 @@ impl SeriesRing {
 #[derive(Default)]
 struct HistoryBuffer {
     cpu: SeriesRing,
+    cpu_power: SeriesRing,
     gpu_usage: SeriesRing,
     gpu_temp: SeriesRing,
     gpu_vram: SeriesRing,
     gpu_power: SeriesRing,
+    gpu_clock: SeriesRing,
     ram: SeriesRing,
     disk_read: SeriesRing,
     disk_write: SeriesRing,
+    disk_temp: SeriesRing,
     net_down: SeriesRing,
     net_up: SeriesRing,
 }
@@ -223,13 +238,16 @@ struct HistoryBuffer {
 impl HistoryBuffer {
     fn push(&mut self, t: f64, snapshot: &SensorSnapshot) {
         self.cpu.push(t, snapshot.cpu.usage_percent);
+        self.cpu_power.push(t, snapshot.cpu.power_w.unwrap_or(0.0));
         self.gpu_usage.push(t, snapshot.gpu.usage_percent);
         self.gpu_temp.push(t, snapshot.gpu.temperature_c);
         self.gpu_vram.push(t, snapshot.gpu.vram_used_gb);
         self.gpu_power.push(t, snapshot.gpu.power_w);
+        self.gpu_clock.push(t, snapshot.gpu.clock_mhz);
         self.ram.push(t, snapshot.ram.usage_percent);
         self.disk_read.push(t, snapshot.disk.read_bytes_per_second);
         self.disk_write.push(t, snapshot.disk.write_bytes_per_second);
+        self.disk_temp.push(t, snapshot.disk.temperature_c.unwrap_or(0.0));
         self.net_down.push(t, snapshot.network.down_bytes_per_second);
         self.net_up.push(t, snapshot.network.up_bytes_per_second);
     }
@@ -237,13 +255,16 @@ impl HistoryBuffer {
     fn snapshot(&self, cutoff_ms: f64) -> History {
         History {
             cpu: self.cpu.since(cutoff_ms),
+            cpu_power: self.cpu_power.since(cutoff_ms),
             gpu_usage: self.gpu_usage.since(cutoff_ms),
             gpu_temp: self.gpu_temp.since(cutoff_ms),
             gpu_vram: self.gpu_vram.since(cutoff_ms),
             gpu_power: self.gpu_power.since(cutoff_ms),
+            gpu_clock: self.gpu_clock.since(cutoff_ms),
             ram: self.ram.since(cutoff_ms),
             disk_read: self.disk_read.since(cutoff_ms),
             disk_write: self.disk_write.since(cutoff_ms),
+            disk_temp: self.disk_temp.since(cutoff_ms),
             net_down: self.net_down.since(cutoff_ms),
             net_up: self.net_up.since(cutoff_ms),
         }
@@ -264,11 +285,13 @@ pub struct SensorEngine {
     cpu_power_max_mhz: f64,
     cpu_max_observed_mhz: f64,
     cpu_current_mhz: f64,
+    cpu_power: Option<CpuPowerMeter>,
     ram_speed_text: String,
     gpu_name: String,
     gpu_device_count: u32,
     gpu_power_limit_w: f64,
     disk_last_rate: (f64, f64),
+    system_disk: Option<u32>,
     last_network: Option<NetworkMetrics>,
     chosen_luid: u64,
     last_rates_instant: Instant,
@@ -355,11 +378,13 @@ impl SensorEngine {
             cpu_power_max_mhz: if plausible_mhz(power_max) { power_max } else { 0.0 },
             cpu_max_observed_mhz: 0.0,
             cpu_current_mhz,
+            cpu_power: CpuPowerMeter::new(),
             ram_speed_text,
             gpu_name,
             gpu_device_count,
             gpu_power_limit_w,
             disk_last_rate: (0.0, 0.0),
+            system_disk: system_disk_index(),
             last_network: None,
             chosen_luid: 0,
             last_rates_instant: Instant::now(),
@@ -450,6 +475,7 @@ impl SensorEngine {
 
         self.system.refresh_cpu_usage();
         let usage_percent = clamp_percent(self.system.global_cpu_usage() as f64);
+        let power_w = self.cpu_power.as_mut().and_then(|meter| meter.read());
         let cores = self
             .system
             .cpus()
@@ -465,6 +491,7 @@ impl SensorEngine {
             usage_percent,
             current_mhz: sanitize_nonneg(self.cpu_current_mhz),
             max_mhz: sanitize_nonneg(max_mhz),
+            power_w,
             name: self.cpu_name.clone(),
             cores,
         }
@@ -594,11 +621,14 @@ impl SensorEngine {
             });
         }
         volumes.sort_by_key(|volume| volume.name.to_lowercase());
+        let temperature_c = self.system_disk.and_then(read_disk_temperature);
 
         DiskMetrics {
             available,
             read_bytes_per_second: self.disk_last_rate.0,
             write_bytes_per_second: self.disk_last_rate.1,
+            temperature_c,
+            rpm: None,
             volumes,
         }
     }
@@ -756,6 +786,290 @@ fn read_processor_power_info() -> (f64, f64) {
     }
     let current = if count > 0 { sum / count as f64 } else { 0.0 };
     (current, max_mhz as f64)
+}
+
+// ---------------------------------------------------------------------------
+// CPU: potenza dal misuratore di energia Windows (PDH `\Energy Meter(*)\Power`)
+// ---------------------------------------------------------------------------
+
+const PDH_FMT_DOUBLE: u32 = 0x0000_0200;
+const PDH_MORE_DATA: u32 = 0x8000_07D2;
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct PdhFmtCounterValue {
+    status: u32,
+    double: f64,
+}
+
+#[repr(C)]
+struct PdhFmtCounterValueItem {
+    name: *const u16,
+    value: PdhFmtCounterValue,
+}
+
+#[link(name = "pdh")]
+unsafe extern "system" {
+    fn PdhOpenQueryW(data_source: *const u16, user_data: usize, query: *mut isize) -> u32;
+    fn PdhAddEnglishCounterW(
+        query: isize,
+        path: *const u16,
+        user_data: usize,
+        counter: *mut isize,
+    ) -> u32;
+    fn PdhCollectQueryData(query: isize) -> u32;
+    fn PdhGetFormattedCounterArrayW(
+        counter: isize,
+        format: u32,
+        buffer_size: *mut u32,
+        item_count: *mut u32,
+        buffer: *mut u8,
+    ) -> u32;
+    fn PdhCloseQuery(query: isize) -> u32;
+}
+
+/// Potenza RAPL del package CPU in watt (stessa sorgente di `cpuPower` di Argus).
+/// `\Energy Meter(*)\Power` espone in mW le istanze `RAPL_Package0_PKG` (package) e
+/// `RAPL_Package0_CoreN_CORE` (core); se il package manca si sommano i core.
+/// Il contatore è un rate: la prima raccolta serve solo ad armarlo.
+struct CpuPowerMeter {
+    query: isize,
+    counter: isize,
+}
+
+impl CpuPowerMeter {
+    fn new() -> Option<Self> {
+        let path: Vec<u16> = "\\Energy Meter(*)\\Power"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut query: isize = 0;
+        if unsafe { PdhOpenQueryW(std::ptr::null(), 0, &mut query) } != 0 {
+            return None;
+        }
+        let mut counter: isize = 0;
+        if unsafe { PdhAddEnglishCounterW(query, path.as_ptr(), 0, &mut counter) } != 0 {
+            unsafe { PdhCloseQuery(query) };
+            return None;
+        }
+        let _ = unsafe { PdhCollectQueryData(query) };
+        Some(Self { query, counter })
+    }
+
+    fn read(&mut self) -> Option<f64> {
+        if unsafe { PdhCollectQueryData(self.query) } != 0 {
+            return None;
+        }
+        let mut size: u32 = 0;
+        let mut count: u32 = 0;
+        let first = unsafe {
+            PdhGetFormattedCounterArrayW(
+                self.counter,
+                PDH_FMT_DOUBLE,
+                &mut size,
+                &mut count,
+                std::ptr::null_mut(),
+            )
+        };
+        if first != PDH_MORE_DATA || size == 0 || count == 0 {
+            return None;
+        }
+        let mut buffer = vec![0u8; size as usize];
+        let rc = unsafe {
+            PdhGetFormattedCounterArrayW(
+                self.counter,
+                PDH_FMT_DOUBLE,
+                &mut size,
+                &mut count,
+                buffer.as_mut_ptr(),
+            )
+        };
+        if rc != 0 {
+            return None;
+        }
+        let mut items: Vec<(String, f64)> = Vec::with_capacity(count as usize);
+        for index in 0..count as usize {
+            let item = unsafe {
+                &*(buffer
+                    .as_ptr()
+                    .add(index * std::mem::size_of::<PdhFmtCounterValueItem>())
+                    as *const PdhFmtCounterValueItem)
+            };
+            if item.name.is_null() || item.value.status != 0 {
+                continue;
+            }
+            let mut len = 0usize;
+            while unsafe { *item.name.add(len) } != 0 {
+                len += 1;
+            }
+            let name = String::from_utf16_lossy(unsafe {
+                std::slice::from_raw_parts(item.name, len)
+            });
+            items.push((name, item.value.double));
+        }
+        cpu_power_watts(&items)
+    }
+}
+
+impl Drop for CpuPowerMeter {
+    fn drop(&mut self) {
+        unsafe { PdhCloseQuery(self.query) };
+    }
+}
+
+/// Istanze RAPL in mW → watt del package (`*_PKG`); se il package manca, somma i
+/// core (`*_CORE`). Le istanze `_Total` (0) e i valori non validi sono ignorati.
+fn cpu_power_watts(items: &[(String, f64)]) -> Option<f64> {
+    let mut package = 0.0f64;
+    let mut cores = 0.0f64;
+    let mut has_package = false;
+    for (name, value) in items {
+        let mw = *value;
+        if !mw.is_finite() || mw < 0.0 {
+            continue;
+        }
+        let name = name.to_ascii_uppercase();
+        if name.ends_with("_PKG") {
+            package += mw;
+            has_package = true;
+        } else if name.ends_with("_CORE") {
+            cores += mw;
+        }
+    }
+    let milliwatts = if has_package { package } else { cores };
+    (milliwatts > 0.0).then(|| sanitize_nonneg(milliwatts / 1000.0))
+}
+
+// ---------------------------------------------------------------------------
+// Disco: temperatura (IOCTL_STORAGE_QUERY_PROPERTY) del disco di sistema
+// ---------------------------------------------------------------------------
+
+const IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS: u32 = 0x0056_0000;
+const IOCTL_STORAGE_QUERY_PROPERTY: u32 = 0x002D_1400;
+const STORAGE_DEVICE_TEMPERATURE_PROPERTY: u32 = 52;
+const FILE_SHARE_READ_WRITE: u32 = 3;
+const OPEN_EXISTING: u32 = 3;
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn CreateFileW(
+        name: *const u16,
+        access: u32,
+        share: u32,
+        sa: *mut c_void,
+        disposition: u32,
+        flags: u32,
+        template: *mut c_void,
+    ) -> *mut c_void;
+    fn DeviceIoControl(
+        handle: *mut c_void,
+        code: u32,
+        in_buffer: *mut c_void,
+        in_size: u32,
+        out_buffer: *mut c_void,
+        out_size: u32,
+        returned: *mut u32,
+        overlapped: *mut c_void,
+    ) -> i32;
+    fn CloseHandle(handle: *mut c_void) -> i32;
+}
+
+/// Apre un dispositivo `\\.\...` in sola query (accesso 0: basta per gli IOCTL usati).
+fn open_device(path: &str) -> Option<*mut c_void> {
+    let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+    let handle = unsafe {
+        CreateFileW(
+            wide.as_ptr(),
+            0,
+            FILE_SHARE_READ_WRITE,
+            std::ptr::null_mut(),
+            OPEN_EXISTING,
+            0,
+            std::ptr::null_mut(),
+        )
+    };
+    if handle.is_null() || handle as isize == -1 {
+        None
+    } else {
+        Some(handle)
+    }
+}
+
+/// Numero del disco fisico che ospita il volume di sistema (es. `C:` → disco 4).
+fn system_disk_index() -> Option<u32> {
+    let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
+    let handle = open_device(&format!("\\\\.\\{drive}"))?;
+    let mut buffer = [0u8; 1024];
+    let mut returned: u32 = 0;
+    let ok = unsafe {
+        DeviceIoControl(
+            handle,
+            IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS,
+            std::ptr::null_mut(),
+            0,
+            buffer.as_mut_ptr() as *mut c_void,
+            buffer.len() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    unsafe { CloseHandle(handle) };
+    // VOLUME_DISK_EXTENTS: NumberOfDiskExtents a +0, Extents[0].DiskNumber a +8.
+    if ok == 0 || returned < 12 {
+        return None;
+    }
+    let count = u32::from_le_bytes([buffer[0], buffer[1], buffer[2], buffer[3]]);
+    if count == 0 {
+        return None;
+    }
+    Some(u32::from_le_bytes([buffer[8], buffer[9], buffer[10], buffer[11]]))
+}
+
+/// Temperatura del disco fisico `disk` via `StorageDeviceTemperatureProperty`:
+/// `STORAGE_TEMPERATURE_DATA_DESCRIPTOR` (InfoCount a +12, TemperatureInfo[0] a +24,
+/// `Temperature` i16 a +26). Stesso IOCTL in-process usato da Argus.
+fn read_disk_temperature(disk: u32) -> Option<f64> {
+    let handle = open_device(&format!("\\\\.\\PhysicalDrive{disk}"))?;
+    let mut query = [0u8; 12];
+    query[0..4].copy_from_slice(&STORAGE_DEVICE_TEMPERATURE_PROPERTY.to_le_bytes());
+    let mut buffer = [0u8; 1024];
+    let mut returned: u32 = 0;
+    let ok = unsafe {
+        DeviceIoControl(
+            handle,
+            IOCTL_STORAGE_QUERY_PROPERTY,
+            query.as_mut_ptr() as *mut c_void,
+            query.len() as u32,
+            buffer.as_mut_ptr() as *mut c_void,
+            buffer.len() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    unsafe { CloseHandle(handle) };
+    if ok == 0 {
+        return None;
+    }
+    parse_disk_temperature(&buffer, returned)
+}
+
+/// `STORAGE_TEMPERATURE_DATA_DESCRIPTOR`: InfoCount a +12, `TemperatureInfo[0]` a +24,
+/// `Temperature` (i16, °C) a +26; dimensione minima 40 byte. Valori fuori 1..=120 °C
+/// (es. 0x8000 = non riportato) sono scartati.
+fn parse_disk_temperature(buffer: &[u8], returned: u32) -> Option<f64> {
+    if returned < 40 || buffer.len() < 40 {
+        return None;
+    }
+    let count = u16::from_le_bytes([buffer[12], buffer[13]]);
+    if count == 0 {
+        return None;
+    }
+    let temperature = i16::from_le_bytes([buffer[26], buffer[27]]);
+    if (1..=120).contains(&temperature) {
+        Some(temperature as f64)
+    } else {
+        None
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1357,5 +1671,46 @@ mod tests {
         assert!(is_filter_driver("WFP Lightweight Filter"));
         assert!(is_filter_driver("QoS Packet Scheduler"));
         assert!(!is_filter_driver("Realtek PCIe GbE Family Controller"));
+    }
+
+    #[test]
+    fn cpu_power_uses_package_and_falls_back_to_cores() {
+        let items = |rows: &[(&str, f64)]| -> Vec<(String, f64)> {
+            rows.iter().map(|(name, mw)| (name.to_string(), *mw)).collect()
+        };
+        // Istanze reali del misuratore di energia (mW): il package vince sui core.
+        let full = items(&[
+            ("RAPL_Package0_PKG", 47085.15),
+            ("RAPL_Package0_Core0_CORE", 1198.41),
+            ("RAPL_Package0_Core1_CORE", 111.23),
+            ("_Total", 0.0),
+        ]);
+        let watts = cpu_power_watts(&full).expect("package presente");
+        assert!((watts - 47.08515).abs() < 1e-6);
+        // Senza package si sommano i core.
+        let cores = items(&[("RAPL_Package0_Core0_CORE", 1500.0), ("RAPL_Package0_Core1_CORE", 2500.0)]);
+        assert_eq!(cpu_power_watts(&cores), Some(4.0));
+        // Nessuna istanza utile (o solo _Total): non disponibile.
+        assert_eq!(cpu_power_watts(&items(&[("_Total", 0.0)])), None);
+        assert_eq!(cpu_power_watts(&items(&[("RAPL_Package0_PKG", -5.0)])), None);
+        assert_eq!(cpu_power_watts(&[]), None);
+    }
+
+    #[test]
+    fn disk_temperature_parses_descriptor_and_rejects_invalid() {
+        let mut buffer = [0u8; 40];
+        buffer[12..14].copy_from_slice(&1u16.to_le_bytes()); // InfoCount
+        buffer[26..28].copy_from_slice(&47i16.to_le_bytes()); // TemperatureInfo[0].Temperature
+        assert_eq!(parse_disk_temperature(&buffer, 40), Some(47.0));
+        // Descriptor troncato o InfoCount zero: nessuna lettura.
+        assert_eq!(parse_disk_temperature(&buffer, 39), None);
+        buffer[12..14].copy_from_slice(&0u16.to_le_bytes());
+        assert_eq!(parse_disk_temperature(&buffer, 40), None);
+        // Sentinella "non riportato" (0x8000) e valori fuori scala: scartati.
+        buffer[12..14].copy_from_slice(&1u16.to_le_bytes());
+        buffer[26..28].copy_from_slice(&i16::MIN.to_le_bytes());
+        assert_eq!(parse_disk_temperature(&buffer, 40), None);
+        buffer[26..28].copy_from_slice(&130i16.to_le_bytes());
+        assert_eq!(parse_disk_temperature(&buffer, 40), None);
     }
 }

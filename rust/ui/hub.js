@@ -2334,6 +2334,8 @@ Object.assign(STR, {
   'editor.beh.clickThroughHelp': ['I clic passano al contenuto sottostante. Premi {hotkey} per uscire dalla modalità HUD.', 'Clicks pass through to what is underneath. Press {hotkey} to leave HUD mode.'],
   'editor.beh.softwareRender': ['Rendering CPU', 'CPU rendering'],
   'editor.beh.softwareRenderHelp': ['Usa il rendering software per ridurre l’uso della GPU (overlay FPS NVIDIA).', 'Uses software rendering to reduce GPU load (NVIDIA FPS overlay).'],
+  'editor.beh.showSecondary': ['Metriche estese', 'Extended metrics'],
+  'editor.beh.showSecondaryHelp': ['Accanto alla ⓘ di ogni sezione mostra frequenza e watt (CPU, GPU), temperatura e RPM (disco), GB (RAM), link (rete); in Righe/Card/Tessere le stesse voci sono nelle righe. Come il monitor di Argus.', 'Next to each section’s ⓘ shows frequency and watts (CPU, GPU), temperature and RPM (disk), GB (RAM), link (net); in Rows/Cards/Tiles the same readings are in the rows. Like the Argus monitor.'],
   'editor.beh.monitor': ['Monitor', 'Monitor'],
   'editor.beh.monitorHelp': ['Il widget si apre sul monitor principale; la posizione si regola trascinando la finestra.', 'The widget opens on the primary monitor; drag the window to reposition it.'],
   'editor.beh.monitorMain': ['Principale', 'Primary'],
@@ -2515,6 +2517,7 @@ function behaviorSectionHtml(w) {
     ${switchRowHtml('locked', !!w.locked, t('editor.beh.locked'), t('editor.beh.lockedHelp'))}
     ${switchRowHtml('clickThrough', !!w.clickThrough, t('editor.beh.clickThrough'), t('editor.beh.clickThroughHelp', { hotkey }))}
     ${switchRowHtml('softwareRender', !!w.softwareRender, t('editor.beh.softwareRender'), t('editor.beh.softwareRenderHelp'))}
+    ${switchRowHtml('showSecondary', w.showSecondary !== false, t('editor.beh.showSecondary'), t('editor.beh.showSecondaryHelp'))}
     <div class="field">
       <div class="info-row"><span class="info-label">${esc(t('editor.beh.monitor'))}</span><span class="info-val mono">${esc(w.monitor || t('editor.beh.monitorMain'))}</span></div>
       <p class="field-help">${esc(t('editor.beh.monitorHelp'))}</p>
@@ -2815,7 +2818,7 @@ function editorResetOrder() {
 function editorToggleBehavior(key, el) {
   const w = currentEditorWidget();
   if (!w) return;
-  const allowed = ['topmost', 'keepOnDesktop', 'locked', 'clickThrough', 'softwareRender'];
+  const allowed = ['topmost', 'keepOnDesktop', 'locked', 'clickThrough', 'softwareRender', 'showSecondary'];
   if (!allowed.includes(key)) return;
   w[key] = !w[key];
   if (el) el.setAttribute('aria-checked', String(!!w[key]));

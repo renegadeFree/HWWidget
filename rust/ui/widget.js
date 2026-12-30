@@ -966,9 +966,12 @@ function onPreferences(prefs) {
 
 async function setupEvents() {
   if (!listen) return;
-  const on = async (name, handler) => {
+  // Eventi di finestra (non broadcast): il backend usa `emit_to(webview_window(label))`,
+  // quindi il listener va registrato sul target della propria WebViewWindow.
+  const winTarget = { target: { kind: 'WebviewWindow', label: 'widget-' + state.id } };
+  const on = async (name, handler, ownWindow) => {
     try {
-      const un = await listen(name, (ev) => handler(ev && ev.payload));
+      const un = await listen(name, (ev) => handler(ev && ev.payload), ownWindow ? winTarget : undefined);
       if (typeof un === 'function') state.unlisten.push(un);
     } catch (e) {
       console.error('[widget] listen ' + name, e);
@@ -986,13 +989,13 @@ async function setupEvents() {
   await on('widget-config', (cfg) => {
     if (cfg && cfg.id === state.id) applyConfig(cfg);
   });
-  await on('fit-request', () => { fitNow(); });
+  await on('fit-request', () => { fitNow(); }, true);
   await on('backdrop-applied', (p) => {
     if (!p || p.id === undefined || p.id === state.id) {
       state.backdropApplied = !!(p && p.applied !== false);
       applySurface();
     }
-  });
+  }, true);
   await on('preferences-changed', onPreferences);
   // Menu contestuale in HUD: l'hook globale (tasto destro su widget in clic attraverso)
   // sospende il clic attraverso, apre il menu e lo richiude/ripristina.
@@ -1001,8 +1004,8 @@ async function setupEvents() {
     state.hudMenu = true;
     applyHud();
     openMenu(Number(p && p.x) || 0, Number(p && p.y) || 0);
-  });
-  await on('hud-menu-close', () => { closeMenu(false); });
+  }, true);
+  await on('hud-menu-close', () => { closeMenu(false); }, true);
   // Lo stato HUD vive in config.clickThrough: ogni widget riceve il proprio
   // `widget-config` quando la hotkey/tray cambiano il clic attraverso.
 }

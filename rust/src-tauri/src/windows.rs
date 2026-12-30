@@ -5,8 +5,8 @@ use crate::native_win;
 use crate::state::AppState;
 use crate::store;
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
+    AppHandle, Emitter, EventTarget, LogicalSize, Manager, PhysicalPosition, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder,
 };
 
 pub fn widget_label(id: &str) -> String {
@@ -100,7 +100,8 @@ fn apply_backdrop(win: &WebviewWindow, state: &AppState, cfg: &WidgetConfig) -> 
         Ok(hwnd) => native_win::apply_material(hwnd.0, kind, dark, cfg.panel_opacity),
         Err(_) => false,
     };
-    let _ = win.emit(
+    let _ = win.emit_to(
+        EventTarget::webview_window(win.label()),
         "backdrop-applied",
         serde_json::json!({ "id": cfg.id, "applied": applied }),
     );

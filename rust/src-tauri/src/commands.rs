@@ -17,7 +17,7 @@ use crate::windows;
 use chrono::{SecondsFormat, Utc};
 use serde::Serialize;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, State};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -140,12 +140,11 @@ pub fn get_widget(app: AppHandle, state: State<'_, AppState>, id: String) -> Res
                 .ok()
                 .and_then(|m| m.get(&id2).copied())
                 .unwrap_or(false);
-            if let Some(win) = app2.get_webview_window(&windows::widget_label(&id2)) {
-                let _ = win.emit(
-                    "backdrop-applied",
-                    serde_json::json!({ "id": id2, "applied": applied }),
-                );
-            }
+            let _ = app2.emit_to(
+                EventTarget::webview_window(windows::widget_label(&id2)),
+                "backdrop-applied",
+                serde_json::json!({ "id": id2, "applied": applied }),
+            );
         });
     }
     Ok(WidgetBootstrap {
@@ -316,9 +315,11 @@ pub fn fit_widget(app: AppHandle, state: State<'_, AppState>, id: String) -> Res
     if state.widget(&id).is_none() {
         return Err("widget non trovato".into());
     }
-    if let Some(win) = app.get_webview_window(&windows::widget_label(&id)) {
-        let _ = win.emit("fit-request", ());
-    }
+    let _ = app.emit_to(
+        EventTarget::webview_window(windows::widget_label(&id)),
+        "fit-request",
+        (),
+    );
     Ok(())
 }
 

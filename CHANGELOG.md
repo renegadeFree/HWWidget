@@ -1,5 +1,66 @@
 # Changelog — HW Widget Next
 
+## 2.5.0 — 30 dicembre 2026
+
+### Aggiunto
+
+- **Metriche estese per widget (come il monitor di Argus)**: nuovo interruttore
+  «Metriche estese» nell'editor del Hub (Comportamento) per ogni widget — campo
+  `showSecondary`, attivo di default. Nei layout **Pannello** e **Pannello + grafici** i
+  valori extra compaiono nella riga del titolo, **subito a destra della ⓘ**: CPU
+  «4,40 GHz · 50 W»; GPU «53,0 °C · 0,59 GHz · 53 W» (la memoria resta la riga VRAM con
+  grafico); RAM «28,8/63,1 GB» (la riga Uso mostra la percentuale); Disco
+  «47,0 °C · RPM n/d» (lettura e scrittura restano la coppia di grafici); Rete
+  «2,9 Gbps» (upload/download restano la coppia di grafici). Nessuna riga o grafico in
+  più sotto. In **Righe**, **Card** e **Tessere** le stesse voci sono nelle
+  righe/tessere dell'elemento (CPU % · GHz · W; GPU % · °C · GB · GHz · W; RAM % · GB ·
+  velocità; disco lettura · scrittura · °C · RPM; rete ↓ · ↑ · link).
+- **Sensori**: potenza CPU in watt dal misuratore di energia di Windows (PDH
+  `\Energy Meter(*)\Power`, istanza `RAPL_Package0_PKG` in mW → W, fallback somma dei
+  core `RAPL_*_CORE`), la stessa sorgente di `cpuPower` di Argus; temperatura del disco
+  di sistema via `IOCTL_STORAGE_QUERY_PROPERTY` `StorageDeviceTemperatureProperty`
+  (id 52, `STORAGE_TEMPERATURE_DATA_DESCRIPTOR`) dopo aver risolto il disco fisico del
+  volume `C:` con `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS`. Nuovi campi snapshot
+  `cpu.powerW`, `disk.temperatureC`, `disk.rpm` (`null` = n/d) e serie storico
+  `cpuPower`, `gpuClock`, `diskTemp`.
+- Limiti dichiarati: la temperatura CPU non è disponibile senza sensori kernel (Argus
+  la legge con il driver firmato PawnIO); gli RPM richiedono SMART/ATA con privilegi
+  amministrativi (in Argus solo nel servizio privilegiato e nei dettagli disco) e non
+  esistono per gli SSD NVMe: in questa app non elevata `disk.rpm` è `null` e la UI
+  mostra «RPM n/d» (con suggerimento al passaggio del mouse). Nessun codice di Argus è
+  stato copiato (AGPL-3.0): solo elenco metriche e approccio.
+
+### Corretto
+
+- **Menu contestuale su entrambi i widget**: `win.emit` di Tauri 2 invia l'evento a
+  tutti i target, quindi `hud-menu-open` raggiungeva ogni widget e ognuno apriva il
+  proprio menu. Ora `hud_menu.rs` usa `app.emit_to(EventTarget::webview_window(...))`
+  (anche per `hud-menu-close`), `fit_widget` e `backdrop-applied` sono mirati allo
+  stesso modo, e `widget.js` registra i listener di finestra (`hud-menu-open`,
+  `hud-menu-close`, `fit-request`, `backdrop-applied`) sul target `WebviewWindow` del
+  proprio widget. Tasto destro su un widget → menu solo su quel widget; «Adatta
+  altezza» agisce solo sul widget richiesto.
+- **Spazio eccessivo in basso nel widget DeepSeek**: l'ultima sezione del pannello non
+  aggiunge più il proprio margine inferiore e la scheda del grafico «Consumo» non lascia
+  margine quando il suggerimento sotto è nascosto (erano ~33 px di margine + 10 px di
+  padding). A 316×456 il contenuto naturale passa da ~437 a ~404 px: i ~30 px liberi
+  vanno al grafico «Consumo» (canvas 79,5 → 110,2 px), contenuto 434/434 px, `fit=1`
+  (prima 433/434 con `fit=0,991` e una fascia vuota in fondo).
+
+### Verifiche
+
+- 63 test Rust (2 nuovi: parsing RAPL/PDH e descrittore temperatura disco) + selftest 13/13.
+- Probe sul profilo reale (main 326×998, w4 316×456, entrambi in clic attraverso):
+  tasto destro su w4 → menu solo su w4 (main senza menu, classe `.hud`); tasto destro su
+  main → solo su main; «Apri Hub» → azione, chiusura e `WS_EX_TRANSPARENT` ripristinato;
+  clic fuori → chiusura; `fit_widget` su main → main 516 px, w4 invariato a 456;
+  DeepSeek 316×456 → 434/434, extra 30 px, canvas 110,2 px; 316×700 → 678/678; 500×800
+  → 778/778; 280×360 → 335/338 `fit=0,958`; metriche estese in header su main (CPU
+  «4,40 GHz · 50 W», GPU «53,0 °C · 0,59 GHz · 53 W», RAM «28,8/63,1 GB», Disco
+  «47,0 °C · RPM n/d», Rete «2,9 Gbps»), toggle del Hub che aggiorna il widget dal vivo
+  e layout Righe/Card/Tessere verificati con le stesse voci. Dettagli e screenshot in
+  [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
+
 ## 2.4.0 — 30 dicembre 2026
 
 ### Aggiunto

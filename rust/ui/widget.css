@@ -254,6 +254,12 @@
   line-height: 1.25;
 }
 
+/* Metriche estese: il valore può andare a capo invece di essere troncato. */
+.wv-row.is-ext .wv-row-val {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .wv-row .wv-graph {
   margin-left: 8px;
 }
@@ -417,6 +423,11 @@
   text-overflow: ellipsis;
 }
 
+.wv-tile.is-ext .wv-tile-sub {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .wv-tiles .wv-ai-card-tiles {
   margin: 4px;
 }
@@ -535,6 +546,12 @@
   margin-bottom: calc(10 * var(--wv-u) * var(--wv-rs) * 1px);
 }
 
+/* L'ultima sezione del pannello non aggiunge margine sotto: il fondo lo dà il padding
+   del root (prima restavano ~21 px di margine + 12,5 del grafico = spazio vuoto). */
+.wv-panel > .wv-section:last-child {
+  margin-bottom: 0;
+}
+
 .wv-section-head {
   display: flex;
   align-items: center;
@@ -563,6 +580,24 @@
   color: var(--wv-text);
   line-height: 1.2;
   white-space: nowrap;
+}
+
+/* Metriche estese: riepilogo compatto nella riga del titolo, subito a destra della ⓘ.
+   `margin-right: auto` lo tiene accanto al titolo (lo spazio libero resta a destra). */
+.wv-section-ext {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: auto;
+  font-family: var(--wv-mono);
+  font-size: calc(9.5 * var(--wv-u) * 1px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--wv-text-dim);
+  line-height: 1.25;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .wv-info,
@@ -927,6 +962,12 @@
   padding: calc(7 * var(--wv-u) * 1px) calc(9 * var(--wv-u) * 1px);
   background: var(--wv-overlay-14);
   border-radius: calc(8 * var(--wv-u) * 1px);
+}
+
+/* Grafico DeepSeek in fondo (suggerimento nascosto): niente margine finale, lo spazio
+   in più lo prende il canvas tramite --wv-extra. */
+.wv-ds-chart-card:has(+ .wv-ds-hint[hidden]) {
+  margin-bottom: 0;
 }
 
 .wv-ds-chart-head {

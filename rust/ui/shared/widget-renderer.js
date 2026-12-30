@@ -22,8 +22,8 @@ const PANEL_ORDER = ['cpu', 'gpu', 'ram', 'disk', 'net', 'ai', 'ds'];
 const LAYOUTS = ['rows', 'cards', 'tiles', 'panel', 'panelgraph'];
 const GRAPH_STYLES = ['area', 'line', 'bars', 'step'];
 const MAX_POINTS = 600; // limite serie interne (per chiave)
-const RAW_KEYS = ['cpu', 'cpuFreq', 'gpuUsage', 'gpuTemp', 'gpuVram', 'gpuPower', 'ram', 'diskRead', 'diskWrite', 'netDown', 'netUp'];
-const HISTORY_KEYS = ['cpu', 'gpuUsage', 'gpuTemp', 'gpuVram', 'gpuPower', 'ram', 'diskRead', 'diskWrite', 'netDown', 'netUp'];
+const RAW_KEYS = ['cpu', 'cpuFreq', 'cpuPower', 'gpuUsage', 'gpuTemp', 'gpuVram', 'gpuClock', 'gpuPower', 'ram', 'diskRead', 'diskWrite', 'diskTemp', 'netDown', 'netUp'];
+const HISTORY_KEYS = ['cpu', 'cpuPower', 'gpuUsage', 'gpuTemp', 'gpuVram', 'gpuClock', 'gpuPower', 'ram', 'diskRead', 'diskWrite', 'diskTemp', 'netDown', 'netUp'];
 
 const DEFAULT_CONFIG = {
   schema: 2, id: 'main', name: '',
@@ -90,15 +90,19 @@ const TEXT = {
     details: 'Dettagli', refresh: 'Aggiorna saldo, token e API', waiting: 'in attesa…',
     totalRow: 'Totale', cores: 'Core', engine: 'Engine', disks: 'Dischi',
     frequency: 'Frequenza', memory: 'Memoria', adapter: 'Adattatore', link: 'Link',
+    power: 'Potenza', temperature: 'Temperatura', rpm: 'RPM',
+    rpmHint: 'RPM non disponibile: serve accesso amministrativo (SMART), come in Argus; gli SSD NVMe non hanno RPM.',
     gpuName: 'GPU', cacheHit: 'cache hit', tokenSuffix: ' token',
     detailsOf: (n) => `Dettagli ${n}`,
     freeGb: (v) => `${v} GB liberi`,
     chartAria: (name, cur, sec) => `${name}: ${cur || 'n/d'}, ultimi ${sec} secondi`,
     dailyAria: (sum, n) => `Consumo DeepSeek: ${sum} token negli ultimi ${n} giorni`,
     chartNames: {
-      net: 'NET', cpu: 'CPU', cpuUse: 'CPU uso', cpuFreq: 'CPU frequenza',
+      net: 'NET', cpu: 'CPU', cpuUse: 'CPU uso', cpuFreq: 'CPU frequenza', cpuPower: 'CPU potenza',
       gpu: 'GPU', gpuUse: 'GPU uso', gpuVram: 'GPU VRAM', gpuTemp: 'GPU temperatura', gpuPower: 'GPU potenza',
+      gpuClock: 'GPU frequenza',
       ram: 'RAM', ramUse: 'RAM uso', disk: 'Disco', diskRead: 'Disco lettura', diskWrite: 'Disco scrittura',
+      diskTemp: 'Disco temperatura',
       netDown: 'NET download', netUp: 'NET upload',
     },
   },
@@ -116,15 +120,19 @@ const TEXT = {
     details: 'Details', refresh: 'Refresh balance, tokens and API', waiting: 'waiting…',
     totalRow: 'Total', cores: 'Core', engine: 'Engine', disks: 'Disks',
     frequency: 'Frequency', memory: 'Memory', adapter: 'Adapter', link: 'Link',
+    power: 'Power', temperature: 'Temperature', rpm: 'RPM',
+    rpmHint: 'RPM unavailable: requires administrator access (SMART), as in Argus; NVMe SSDs have no RPM.',
     gpuName: 'GPU', cacheHit: 'cache hit', tokenSuffix: ' token',
     detailsOf: (n) => `${n} details`,
     freeGb: (v) => `${v} GB free`,
     chartAria: (name, cur, sec) => `${name}: ${cur || 'n/d'}, last ${sec} seconds`,
     dailyAria: (sum, n) => `DeepSeek usage: ${sum} tokens in the last ${n} days`,
     chartNames: {
-      net: 'NET', cpu: 'CPU', cpuUse: 'CPU usage', cpuFreq: 'CPU frequency',
+      net: 'NET', cpu: 'CPU', cpuUse: 'CPU usage', cpuFreq: 'CPU frequency', cpuPower: 'CPU power',
       gpu: 'GPU', gpuUse: 'GPU usage', gpuVram: 'GPU VRAM', gpuTemp: 'GPU temperature', gpuPower: 'GPU power',
+      gpuClock: 'GPU frequency',
       ram: 'RAM', ramUse: 'RAM usage', disk: 'Disk', diskRead: 'Disk read', diskWrite: 'Disk write',
+      diskTemp: 'Disk temperature',
       netDown: 'NET download', netUp: 'NET upload',
     },
   },
@@ -352,6 +360,7 @@ export function createWidgetView(options = {}) {
         }
         return {
           main: fmtRate(down), sub: '↑ ' + fmtRate(up), hasBar: linkKnown,
+          subExt: secondary && linkKnown ? `↑ ${fmtRate(up)} · ${fmtLinkRate(link)}` : null,
           bar: linkKnown ? clamp(down * 8 / link, 0, 1) : 0, lines,
         };
       }
@@ -359,10 +368,20 @@ export function createWidgetView(options = {}) {
         const c = s.cpu || {};
         const usage = clampVal(c.usagePercent, 0, 100);
         const mhz = num(c.currentMhz);
-        const freq = mhz > 0 ? fmtGigahertz(mhz) : '';
+        const freq = mhz > 0 ? fmtGigahertz(mhz) : 'n/d';
+        const powerW = num(c.powerW, NaN);
+        const powerKnown = Number.isFinite(powerW) && powerW > 0;
+        const powerText = powerKnown ? fmtWatts(powerW) : 'n/d';
         const lines = [{ text: fmtPercent(usage, 0), value: usage, color: p.cpuUse, auto: false, graph: true }];
-        if (secondary) lines.push({ text: freq, value: mhz > 0 ? mhz : 0, color: p.cpuFreq, auto: true, graph: true });
-        return { main: fmtPercent(usage, 0), sub: freq, hasBar: true, bar: usage / 100, lines };
+        if (secondary) {
+          lines.push({ text: freq, value: mhz > 0 ? mhz : 0, color: p.cpuFreq, auto: true, graph: true });
+          lines.push({ text: powerText, value: powerKnown ? powerW : 0, color: p.P.watt, auto: true, graph: true });
+        }
+        return {
+          main: fmtPercent(usage, 0), sub: freq,
+          subExt: secondary ? `${freq} · ${powerText}` : freq,
+          hasBar: true, bar: usage / 100, lines,
+        };
       }
       case 'gpu': {
         const g = s.gpu || {};
@@ -375,13 +394,25 @@ export function createWidgetView(options = {}) {
         const vramPct = total > 0 ? clamp(used * 100 / total, 0, 100) : 0;
         const mem = fmtMemory(used, total);
         const watts = fmtWatts(num(g.powerW));
+        const tempC = num(g.temperatureC, 0);
+        const tempKnown = Number.isFinite(num(g.temperatureC, NaN)) && tempC > 0;
+        const tempText = tempKnown ? fmtTemperature(tempC) : 'n/d';
+        const tempColor = tempKnown ? meterColor('gpu', tempC, true) : p.dim;
+        const clockMhz = Math.max(0, num(g.clockMhz));
+        const clockText = clockMhz > 0 ? fmtGigahertz(clockMhz) : 'n/d';
         const lines = [
           { text: fmtPercent(util, 0), value: util, color: p.gpuUse, auto: false, graph: true },
           { text: mem, value: vramPct, color: p.gpuVram, auto: false, graph: true },
         ];
-        if (secondary) lines.push({ text: watts, value: Math.max(0, num(g.powerW)), color: p.gpuWatt, auto: true, graph: true });
+        if (secondary) {
+          lines.splice(1, 0, { text: tempText, value: tempC, color: tempColor, auto: true, graph: true });
+          lines.push({ text: clockText, value: clockMhz, color: p.gpuUse, auto: true, graph: true });
+          lines.push({ text: watts, value: Math.max(0, num(g.powerW)), color: p.gpuWatt, auto: true, graph: true });
+        }
         return {
-          main: fmtPercent(util, 0), sub: secondary ? `${mem} · ${watts}` : mem,
+          main: fmtPercent(util, 0),
+          sub: secondary ? `${tempText} · ${mem}` : mem,
+          subExt: secondary ? `${tempText} · ${mem} · ${clockText} · ${watts}` : `${mem} · ${watts}`,
           hasBar: true, bar: util / 100, lines,
         };
       }
@@ -390,19 +421,38 @@ export function createWidgetView(options = {}) {
         const pct = clampVal(r.usagePercent, 0, 100);
         const mem = fmtMemory(Math.max(0, num(r.usedGb)), Math.max(0, num(r.totalGb)));
         const speed = nonEmptyStr(r.speedText) ? r.speedText : '';
-        const lines = [{ text: mem, value: pct, color: p.ramMem, auto: false, graph: true }];
-        if (secondary) lines.push({ text: speed, value: 0, color: p.ramSpeed, auto: false, graph: false });
+        const lines = secondary
+          ? [
+            { text: fmtPercent(pct, 0), value: pct, color: p.ramMem, auto: false, graph: true },
+            { text: mem, value: pct, color: p.ramMem, auto: false, graph: false },
+            ...(speed ? [{ text: speed, value: 0, color: p.ramSpeed, auto: false, graph: false }] : []),
+          ]
+          : [{ text: mem, value: pct, color: p.ramMem, auto: false, graph: true }];
         return { main: mem, sub: secondary ? speed : '', hasBar: true, bar: pct / 100, lines };
       }
       case 'disk': {
         const d = s.disk || {};
         const read = Math.max(0, num(d.readBytesPerSecond));
         const write = Math.max(0, num(d.writeBytesPerSecond));
+        const tempC = num(d.temperatureC, 0);
+        const tempKnown = Number.isFinite(num(d.temperatureC, NaN)) && tempC > 0;
+        const tempText = tempKnown ? fmtTemperature(tempC) : 'n/d';
+        const tempColor = tempKnown ? meterColor('disk', tempC, true) : p.dim;
+        const rpm = num(d.rpm, 0);
+        const rpmText = rpm > 0 ? `${Math.round(rpm)} RPM` : 'RPM n/d';
         const lines = [
           { text: 'L ' + fmtRate(read), value: read, color: p.diskRead, auto: true, graph: true },
           { text: 'S ' + fmtRate(write), value: write, color: p.diskWrite, auto: true, graph: true },
         ];
-        return { main: fmtRate(read), sub: 'S ' + fmtRate(write), hasBar: false, bar: 0, lines };
+        if (secondary) {
+          lines.push({ text: tempText, value: tempC, color: tempColor, auto: true, graph: true });
+          lines.push({ text: rpmText, value: 0, color: p.dim, auto: false, graph: false, title: rpm > 0 ? '' : T().rpmHint });
+        }
+        return {
+          main: fmtRate(read), sub: 'S ' + fmtRate(write),
+          subExt: secondary ? `S ${fmtRate(write)} · ${tempText} · ${rpmText}` : null,
+          hasBar: false, bar: 0, lines,
+        };
       }
       default:
         return { main: 'n/d', sub: '', hasBar: false, bar: 0, lines: [] };
@@ -410,9 +460,12 @@ export function createWidgetView(options = {}) {
   }
 
   function rowText(el, r) {
-    if (el === 'net') return '↓ ' + r.main + '  ' + r.sub;
-    if (el === 'disk') return 'L ' + r.main + ' · ' + r.sub;
-    return r.sub ? r.main + ' · ' + r.sub : r.main;
+    const texts = (r.lines || []).map((l) => l && l.text).filter(Boolean);
+    if (el === 'net') {
+      const extra = texts.slice(2).join(' · ');
+      return `${texts[0] || '↓ —'}  ${texts[1] || ''}${extra ? ' · ' + extra : ''}`.trim();
+    }
+    return texts.length ? texts.join(' · ') : (r.sub ? `${r.main} · ${r.sub}` : r.main);
   }
 
   function ariaReadout(r) {
@@ -517,21 +570,27 @@ export function createWidgetView(options = {}) {
     const ram = snapshot.ram || {};
     const disk = snapshot.disk || {};
     const net = snapshot.network || {};
-    pushRaw('cpu', ts, clampVal(cpu.usagePercent, 0, 100));
-    const mhz = num(cpu.currentMhz, 0);
-    if (mhz > 0) pushRaw('cpuFreq', ts, mhz);
-    const gpuAvail = !!gpu.available;
-    pushRaw('gpuUsage', ts, gpuAvail ? clampVal(gpu.usagePercent, 0, 100) : 0);
-    if (gpuAvail) {
-      pushRaw('gpuTemp', ts, Math.max(0, num(gpu.temperatureC, 0)));
-      const total = num(gpu.vramTotalGb, 0);
-      if (total > 0) pushRaw('gpuVram', ts, clamp(num(gpu.vramUsedGb, 0) * 100 / total, 0, 100));
-      pushRaw('gpuPower', ts, Math.max(0, num(gpu.powerW, 0)));
-    }
-    pushRaw('ram', ts, clampVal(ram.usagePercent, 0, 100));
-    pushRaw('diskRead', ts, Math.max(0, num(disk.readBytesPerSecond, 0)));
-    pushRaw('diskWrite', ts, Math.max(0, num(disk.writeBytesPerSecond, 0)));
-    pushRaw('netDown', ts, Math.max(0, num(net.downBytesPerSecond, 0)));
+  pushRaw('cpu', ts, clampVal(cpu.usagePercent, 0, 100));
+  const mhz = num(cpu.currentMhz, 0);
+  if (mhz > 0) pushRaw('cpuFreq', ts, mhz);
+  const cpuPowerW = num(cpu.powerW, 0);
+  if (cpuPowerW > 0) pushRaw('cpuPower', ts, cpuPowerW);
+  const gpuAvail = !!gpu.available;
+  pushRaw('gpuUsage', ts, gpuAvail ? clampVal(gpu.usagePercent, 0, 100) : 0);
+  if (gpuAvail) {
+    pushRaw('gpuTemp', ts, Math.max(0, num(gpu.temperatureC, 0)));
+    const total = num(gpu.vramTotalGb, 0);
+    if (total > 0) pushRaw('gpuVram', ts, clamp(num(gpu.vramUsedGb, 0) * 100 / total, 0, 100));
+    const gpuClock = num(gpu.clockMhz, 0);
+    if (gpuClock > 0) pushRaw('gpuClock', ts, gpuClock);
+    pushRaw('gpuPower', ts, Math.max(0, num(gpu.powerW, 0)));
+  }
+  pushRaw('ram', ts, clampVal(ram.usagePercent, 0, 100));
+  pushRaw('diskRead', ts, Math.max(0, num(disk.readBytesPerSecond, 0)));
+  pushRaw('diskWrite', ts, Math.max(0, num(disk.writeBytesPerSecond, 0)));
+  const diskTempC = num(disk.temperatureC, 0);
+  if (diskTempC > 0) pushRaw('diskTemp', ts, diskTempC);
+  pushRaw('netDown', ts, Math.max(0, num(net.downBytesPerSecond, 0)));
     pushRaw('netUp', ts, Math.max(0, num(net.upBytesPerSecond, 0)));
     return true;
   }
@@ -1224,8 +1283,9 @@ export function createWidgetView(options = {}) {
         });
         continue;
       }
-      const row = E('div', 'wv-row');
+      const row = E('div', 'wv-row' + (cfg.showSecondary ? ' is-ext' : ''));
       row.dataset.el = el;
+      if (el === 'disk' && cfg.showSecondary) row.title = S.rpmHint;
       const label = E('span', 'wv-row-label', elName(el));
       const val = E('span', 'wv-row-val', '—');
       const spec = rowSeries(el);
@@ -1261,9 +1321,10 @@ export function createWidgetView(options = {}) {
     const sec = !!cfg.showSecondary;
     switch (el) {
       case 'net': return sec ? 3 : 2;
-      case 'cpu': return sec ? 2 : 1;
-      case 'gpu': return sec ? 3 : 2;
-      case 'ram': return sec ? 2 : 1;
+      case 'cpu': return sec ? 3 : 1;
+      case 'gpu': return sec ? 5 : 2;
+      case 'ram': return sec ? 3 : 1;
+      case 'disk': return sec ? 4 : 2;
       default: return 2;
     }
   }
@@ -1271,10 +1332,10 @@ export function createWidgetView(options = {}) {
   function cardRowHasGraph(el, i) {
     switch (el) {
       case 'net': return i < 2;
-      case 'cpu': return i < 2;
-      case 'gpu': return i < 3;
+      case 'cpu': return i < 3;
+      case 'gpu': return i < 5;
       case 'ram': return i === 0;
-      case 'disk': return i < 2;
+      case 'disk': return i < 3;
       default: return false;
     }
   }
@@ -1286,19 +1347,21 @@ export function createWidgetView(options = {}) {
           ? { series: 'netDown', percent: false, nameKey: 'netDown' }
           : { series: 'netUp', percent: false, nameKey: 'netUp' };
       case 'cpu':
-        return i === 0
-          ? { series: 'cpu', percent: true, nameKey: 'cpuUse' }
-          : { series: 'cpuFreq', percent: false, nameKey: 'cpuFreq' };
+        if (i === 0) return { series: 'cpu', percent: true, nameKey: 'cpuUse' };
+        if (i === 1) return { series: 'cpuFreq', percent: false, nameKey: 'cpuFreq' };
+        return { series: 'cpuPower', percent: false, nameKey: 'cpuPower' };
       case 'gpu':
         if (i === 0) return { series: 'gpuUsage', percent: true, nameKey: 'gpuUse' };
-        if (i === 1) return { series: 'gpuVram', percent: true, nameKey: 'gpuVram' };
+        if (i === 1) return { series: 'gpuTemp', percent: false, nameKey: 'gpuTemp' };
+        if (i === 2) return { series: 'gpuVram', percent: true, nameKey: 'gpuVram' };
+        if (i === 3) return { series: 'gpuClock', percent: false, nameKey: 'gpuClock' };
         return { series: 'gpuPower', percent: false, nameKey: 'gpuPower' };
       case 'ram':
         return { series: 'ram', percent: true, nameKey: 'ramUse' };
       default:
-        return i === 0
-          ? { series: 'diskRead', percent: false, nameKey: 'diskRead' }
-          : { series: 'diskWrite', percent: false, nameKey: 'diskWrite' };
+        if (i === 0) return { series: 'diskRead', percent: false, nameKey: 'diskRead' };
+        if (i === 1) return { series: 'diskWrite', percent: false, nameKey: 'diskWrite' };
+        return { series: 'diskTemp', percent: false, nameKey: 'diskTemp' };
     }
   }
 
@@ -1319,7 +1382,7 @@ export function createWidgetView(options = {}) {
         row.append(val);
         if (hasGraph) {
           const spec = cardSeries(el, i);
-          const isPower = el === 'gpu' && i === 2;
+          const isPower = el === 'gpu' && i === 4;
           const graph = makeGraph({
             mod: 'cards', dual: false, series: spec.series, seriesB: null, percent: spec.percent,
             colorA: () => { const l = readout(el, st.snapshot).lines[i]; return l ? l.color : palette().text; },
@@ -1342,6 +1405,7 @@ export function createWidgetView(options = {}) {
           const visible = i === 0 || !!line.text;
           rows[i].row.hidden = !visible;
           rows[i].val.textContent = line.text || '—';
+          rows[i].row.title = line.title || '';
         }
       });
     }
@@ -1363,6 +1427,8 @@ export function createWidgetView(options = {}) {
   function buildTile(el) {
     const tile = E('div', 'wv-tile');
     tile.dataset.el = el;
+    if (st.config.showSecondary) tile.classList.add('is-ext');
+    if (el === 'disk' && st.config.showSecondary) tile.title = T().rpmHint;
     tile.append(iconEl(el, 'wv-tile-icon'));
     tile.append(E('div', 'wv-tile-name', elName(el)));
     const main = E('div', 'wv-tile-main', '—');
@@ -1389,8 +1455,11 @@ export function createWidgetView(options = {}) {
     st.updaters.push(() => {
       const r = readout(el, st.snapshot);
       const ramTile = el === 'ram';
+      const sec = !!st.config.showSecondary;
       main.textContent = ramTile ? fmtPercent(r.bar * 100, 0) : r.main;
-      sub.textContent = ramTile ? r.main + (st.config.showSecondary && r.sub ? ' · ' + r.sub : '') : r.sub;
+      sub.textContent = ramTile
+        ? r.main + (sec && r.sub ? ' · ' + r.sub : '')
+        : ((sec && r.subExt) ? r.subExt : r.sub);
       if (barWrap && barFill) {
         barWrap.hidden = !r.hasBar;
         const line = r.lines[0];
@@ -1435,10 +1504,6 @@ export function createWidgetView(options = {}) {
       const u = gpuAvail ? clampVal(g.usagePercent, 0, 100) : 0;
       return { text: gpuAvail ? fmtPercent(u, 1) : 'n/d', percent: u, graphValue: u };
     }
-    if (key === 'gpu.temp') {
-      const t = gpuAvail ? num(g.temperatureC, 0) : 0;
-      return { text: gpuAvail ? fmtTemperature(t) : 'n/d', percent: t, graphValue: t };
-    }
     if (key === 'gpu.vram') {
       const total = Math.max(0, num(g.vramTotalGb, 0));
       const ok = gpuAvail && total > 0;
@@ -1446,6 +1511,11 @@ export function createWidgetView(options = {}) {
       const p = ok ? clamp(used * 100 / total, 0, 100) : 0;
       return { text: ok ? fmtMemory(used, total) : 'n/d', percent: p, graphValue: p };
     }
+    if (key === 'ram.pct') {
+      const pct = clampVal(s.ram && s.ram.usagePercent, 0, 100);
+      return { text: fmtPercent(pct, 1), percent: pct, graphValue: pct };
+    }
+    // 'ram.use' (Metriche estese disattivate): testo in GB come nella 2.4.0.
     const pct = clampVal(s.ram && s.ram.usagePercent, 0, 100);
     return {
       text: fmtMemory(Math.max(0, num(s.ram && s.ram.usedGb, 0)), Math.max(0, num(s.ram && s.ram.totalGb, 0))),
@@ -1454,7 +1524,7 @@ export function createWidgetView(options = {}) {
   }
 
   const PANEL_SERIES = {
-    'cpu.use': 'cpu', 'gpu.use': 'gpuUsage', 'gpu.temp': 'gpuTemp', 'gpu.vram': 'gpuVram', 'ram.use': 'ram',
+    'cpu.use': 'cpu', 'gpu.use': 'gpuUsage', 'gpu.vram': 'gpuVram', 'ram.pct': 'ram', 'ram.use': 'ram',
   };
 
   function metricRow(element, key, label, graphs, isTemp, isLast) {
@@ -1471,9 +1541,9 @@ export function createWidgetView(options = {}) {
     const tone = { color: palette().ok };
     if (graphs) {
       const graph = makeGraph({
-        mod: 'panel', dual: false, series: PANEL_SERIES[key], percent: !isTemp,
+        mod: 'panel', dual: false, series: PANEL_SERIES[key], percent: true,
         colorA: () => tone.color,
-        name: chartName(key),
+        name: chartName(key === 'ram.pct' ? 'ramUse' : key),
         current: () => panelMetric(key, st.snapshot).text,
       });
       row.append(graph);
@@ -1530,6 +1600,52 @@ export function createWidgetView(options = {}) {
     return pair;
   }
 
+  // Metriche estese accanto all'icona ⓘ del titolo di sezione (layout Pannello e
+  // Pannello + grafici): frequenza e watt di CPU/GPU, temperatura e RPM del disco,
+  // GB della RAM, link della rete. I grafici restano quelli principali dell'elemento
+  // (per la GPU la memoria resta la riga VRAM con grafico; per disco/rete le due
+  // letture restano la coppia di grafici).
+  function sectionExt(el, snapshot) {
+    const s = snapshot && typeof snapshot === 'object' ? snapshot : {};
+    switch (el) {
+      case 'cpu': {
+        const c = s.cpu || {};
+        const mhz = Math.max(0, num(c.currentMhz, 0));
+        const w = num(c.powerW, NaN);
+        const power = Number.isFinite(w) && w > 0 ? fmtWatts(w) : 'n/d';
+        return { text: `${mhz > 0 ? fmtGigahertz(mhz) : 'n/d'} · ${power}` };
+      }
+      case 'gpu': {
+        const g = s.gpu || {};
+        if (!g.available) return { text: 'n/d' };
+        const t = num(g.temperatureC, 0);
+        const temp = Number.isFinite(num(g.temperatureC, NaN)) && t > 0 ? fmtTemperature(t) : 'n/d';
+        const mhz = Math.max(0, num(g.clockMhz, 0));
+        const clock = mhz > 0 ? fmtGigahertz(mhz) : 'n/d';
+        const watts = fmtWatts(Math.max(0, num(g.powerW, 0)));
+        return { text: `${temp} · ${clock} · ${watts}` };
+      }
+      case 'ram': {
+        const r = s.ram || {};
+        return { text: fmtMemory(Math.max(0, num(r.usedGb, 0)), Math.max(0, num(r.totalGb, 0))) };
+      }
+      case 'disk': {
+        const d = s.disk || {};
+        const t = num(d.temperatureC, 0);
+        const temp = Number.isFinite(num(d.temperatureC, NaN)) && t > 0 ? fmtTemperature(t) : 'n/d';
+        const rpm = num(d.rpm, 0);
+        const rpmText = rpm > 0 ? `${Math.round(rpm)} RPM` : 'RPM n/d';
+        return { text: `${temp} · ${rpmText}`, title: rpm > 0 ? '' : T().rpmHint };
+      }
+      case 'net': {
+        const link = num(s.network && s.network.linkBitsPerSecond, 0);
+        return { text: link > 0 ? fmtLinkRate(link) : 'n/d' };
+      }
+      default:
+        return null;
+    }
+  }
+
   function buildSection(el, graphs) {
     const S = T();
     const cfg = st.config;
@@ -1541,6 +1657,20 @@ export function createWidgetView(options = {}) {
     if (METRIC_KEYS.includes(el)) title.append(infoTrigger(el));
     head.append(title);
     if (el === 'ds') head.append(refreshTrigger());
+    else if (cfg.showSecondary) {
+      const ext = sectionExt(el, st.snapshot);
+      if (ext) {
+        const span = E('span', 'wv-section-ext', ext.text);
+        if (ext.title) span.title = ext.title;
+        head.append(span);
+        st.updaters.push((snap) => {
+          const next = sectionExt(el, snap);
+          if (!next) return;
+          span.textContent = next.text;
+          span.title = next.title || '';
+        });
+      }
+    }
     section.append(head);
     if (el === 'ds') {
       section.append(buildDsPanel());
@@ -1553,11 +1683,10 @@ export function createWidgetView(options = {}) {
         break;
       case 'gpu':
         card.append(metricRow('gpu', 'gpu.use', S.usage, graphs, false, false));
-        if (cfg.showSecondary) card.append(metricRow('gpu', 'gpu.temp', S.temp, graphs, true, false));
         card.append(metricRow('gpu', 'gpu.vram', S.vram, graphs, false, true));
         break;
       case 'ram':
-        card.append(metricRow('ram', 'ram.use', S.usage, graphs, false, true));
+        card.append(metricRow('ram', cfg.showSecondary ? 'ram.pct' : 'ram.use', S.usage, graphs, false, true));
         break;
       case 'disk':
         card.append(pairRow('disk', graphs));

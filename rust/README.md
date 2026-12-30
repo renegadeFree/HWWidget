@@ -2,7 +2,7 @@
 
 Riscrittura da zero di **HW Widget Next** in **Rust + Tauri 2**: widget di monitoraggio per Windows 11 con materiale Acrylic/Mica, grafici in tempo reale, cinque layout fedeli all'originale e un **nuovo Hub di controllo** — «Banco di misura» — interamente ridisegnato.
 
-- **Prodotto**: HW Widget Rs 2.4.0 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
+- **Prodotto**: HW Widget Rs 2.5.0 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
 - **Dati**: `%LOCALAPPDATA%\HWWidgetRs`, isolati dalla vecchia HWWidget (override `--data-dir`).
 - **Primo avvio**: se il profilo è nuovo e esiste `%APPDATA%\HWWidget`, vengono importati automaticamente i **widget** della HWWidget classica (stessi colori, layout, posizioni, scala; sbloccati); le chiavi classiche si importano una sola volta se il nuovo profilo non ha una chiave DeepSeek `sk-` valida (backup e preferenze esclusi).
 - **Segreti**: `%LOCALAPPDATA%\HWWidgetRs\secrets.dat` (magic `HWR1` + DPAPI CurrentUser + entropia applicativa). Nessun backup.
@@ -14,14 +14,14 @@ Riscrittura da zero di **HW Widget Next** in **Rust + Tauri 2**: widget di monit
 | Area | Cosa fa |
 |---|---|
 | Rete | upload/download dell'adattatore attivo, link, grafici; elenco interfacce |
-| CPU | utilizzo, frequenza, nome; dettaglio per core |
+| CPU | utilizzo, frequenza, nome, **potenza in watt** (PDH `\Energy Meter(*)\Power`, fallback somma core); dettaglio per core |
 | GPU | utilizzo, VRAM, temperatura, watt, clock da NVML (senza driver NVIDIA: `n/d`) |
 | RAM | utilizzo e velocità configurata (SMBIOS), senza WMI |
-| Disco | lettura/scrittura e volumi |
+| Disco | lettura/scrittura e volumi; **temperatura** del disco di sistema via `IOCTL_STORAGE_QUERY_PROPERTY` (id 52); RPM `n/d` senza SMART admin (null per NVMe) |
 | Grafici | Area, Linea, Barre, Scalini; 30 s → 10 min; 0,5/1/2 s; auto-scala; gradiente |
 | Layout | Righe compatte, Card per elemento, Tessere, Pannello, Pannello + grafici |
 | Hub | «Banco di misura»: Plancia, editor Widget con palco 1:1, Aggiungi con miniature vive, Aspetto, AI & provider, Impostazioni |
-| Widget | drag, ridimensionamento dai bordi/angoli (fino a 10 px, cursore a freccia + lato/angolo acceso) o dalla maniglia, adatta altezza, posizione persistente (monitor + offset), angoli arrotondati nativi, menu contestuale con blocco posizione/dimensioni (anche in HUD/clic attraverso), sempre in primo piano, tieni sul desktop (Win+D), reimposta posizione; tema, materiali, colori, opacità, scala |
+| Widget | drag, ridimensionamento dai bordi/angoli (fino a 10 px, cursore a freccia + lato/angolo acceso) o dalla maniglia, adatta altezza, posizione persistente (monitor + offset), angoli arrotondati nativi, menu contestuale con blocco posizione/dimensioni (anche in HUD/clic attraverso, **solo sul widget cliccato**), sempre in primo piano, tieni sul desktop (Win+D), reimposta posizione; tema, materiali, colori, opacità, scala; **«Metriche estese» per widget** (`showSecondary`): in Pannello/Pannello+grafici i valori extra (GHz, watt, °C, RPM, GB, link) stanno nella riga del titolo a destra della ⓘ, negli altri layout nelle righe/tessere |
 | AI | DeepSeek saldo + uso/costi (token manuale; grafico «Consumo» adattivo come gli altri grafici), OpenAI/Anthropic costi mese/settimana, token dai log locali Codex/Claude, budget per provider; import delle chiavi dalla versione classica (automatico una volta + pulsante in Hub) |
 | Shell | tray, doppio clic Hub, hotkey HUD `Ctrl+Alt+H` (fallback `Ctrl+Shift+H`), avvio con Windows, click-through/HUD per widget, aggiornamenti automatici firmati |
 | Sicurezza | DPAPI, niente segreti in UI/log, HTTPS fisso, no redirect, risposte max 4 MB, timeout 20 s, aggiornamenti verificati (SHA-256 + ECDSA P-256), dal legacy si importano widget e (una volta / su richiesta) le chiavi API |
@@ -72,7 +72,7 @@ HWWidgetRs.exe --version
 - `--import-legacy` importa **solo i widget** da `%APPDATA%\HWWidget` (posizione, layout, colori, scala, grafici; sbloccati); non copia chiavi, backup o profili. `--force` sovrascrive. Le chiavi classiche sono gestite dalla migrazione una-tantum e dal pulsante nell'Hub (`import_legacy_secrets`).
 - `--data-dir` isola dati e istanza (utile per profili separati e test).
 - `--selftest` esegue controlli offline in una cartella temporanea rimossa al termine.
-- HUD/clic attraverso: lo stato vive in ogni widget (`clickThrough`), come nella versione classica. `Ctrl+Alt+H` (oppure `Ctrl+Shift+H`) inverte tutti i widget aperti; il tray imposta tutti; il menu contestuale del widget toggla solo quel widget. In HUD i widget non ricevono clic (il tray resta accessibile), ma il **tasto destro apre comunque il menu del widget** se è visibile in quel punto: l'hook globale sospende il clic attraverso per il tempo del menu e lo ripristina alla chiusura (clic fuori incluso). Un clic sinistro normale continua ad attraversare il widget.
+- HUD/clic attraverso: lo stato vive in ogni widget (`clickThrough`), come nella versione classica. `Ctrl+Alt+H` (oppure `Ctrl+Shift+H`) inverte tutti i widget aperti; il tray imposta tutti; il menu contestuale del widget toggla solo quel widget. In HUD i widget non ricevono clic (il tray resta accessibile), ma il **tasto destro apre comunque il menu del widget** se è visibile in quel punto: l'hook globale sospende il clic attraverso per il tempo del menu e lo ripristina alla chiusura (clic fuori incluso). Un clic sinistro normale continua ad attraversare il widget. Il menu si apre **solo sul widget cliccato**: `hud-menu-open`/`hud-menu-close`, `fit-request` e `backdrop-applied` sono inviati con `emit_to(EventTarget::webview_window("widget-<id>"))` e i listener di finestra in `widget.js` sono registrati sul target `WebviewWindow` del proprio widget.
 
 ### Aggiornamenti automatici
 
@@ -146,7 +146,8 @@ docs/REWRITE/                 piano, spec, design, contratto, architettura, veri
 - `keepOnDesktop`/Win+D è applicato (owner sul desktop shell): i widget restano visibili con Win+D. Posizione e dimensioni sono persistite come nella versione classica (monitor + offset relativo all'area di lavoro), quindi il ripristino multi-monitor funziona.
 - I widget usano `WS_EX_NOACTIVATE` (come la classica): il menu contestuale si usa col mouse (anche in HUD, via hook globale sul tasto destro), `Esc` e la tastiera non raggiungono la finestra del widget; l'Hub resta una finestra normale. Un click sulla WebView2 può far disegnare da Windows il sottile bordo accento (arancione su questo PC) lungo il perimetro arrotondato; in HUD non compare.
 - **Menu in HUD**: `hud_menu.rs` installa un hook `WH_MOUSE_LL`; intercetta il tasto destro solo sopra un widget con `clickThrough` visibile (controllo z-order: se coperto da un'altra finestra, il clic resta all'altra finestra), sopprime quel tasto destro per la finestra sotto, sospende il clic attraverso del solo widget per il tempo del menu (la config non cambia) e lo ripristina alla scelta, a un clic fuori o al cambio HUD. Nessun altro evento viene bloccato o registrato.
-- **DeepSeek**: il grafico giornaliero (`wv-ds-canvas`) partecipa a `--wv-extra` come i grafici dei sensori: con il solo widget DeepSeek lo spazio extra va a «Consumo» e il contenuto riempie l'altezza; allargando, il `fit` riduce la scala se il contenuto non entra.
+- **DeepSeek**: il grafico giornaliero (`wv-ds-canvas`) partecipa a `--wv-extra` come i grafici dei sensori e l'ultima sezione/scheda non aggiunge margini finali: a 316×456 il contenuto riempie 434/434 px con il grafico a 110 px (prima ~33 px di margine vuoto in fondo); allargando, il `fit` riduce la scala se il contenuto non entra.
+- **Metriche estese (Argus 0.10.1 come riferimento)**: in Pannello/Pannello+grafici l'header mostra CPU «GHz · W», GPU «°C · GHz · W» (memoria = riga VRAM), RAM «GB» (Uso = %), Disco «°C · RPM» (Lettura/Scrittura = coppia grafici), Rete «link» (Upload/Download = coppia grafici). Limiti: temperatura CPU non disponibile senza sensori kernel (Argus usa PawnIO); RPM richiede SMART admin (in Argus: servizio privilegiato/dettagli disco) e non esiste per NVMe → `disk.rpm=null` e «RPM n/d» con tooltip; temperatura = disco fisico del volume di sistema. Nessun codice AGPL copiato.
 - La 2.2.0 andava installata una volta (la 2.1.0 non conteneva l'updater); dalla 2.2.0 in poi gli aggiornamenti automatici portano alla 2.3.0.
 
 Dettagli e verifiche: [00_PIANO.md](../docs/REWRITE/00_PIANO.md), [04_ARCHITETTURA.md](../docs/REWRITE/04_ARCHITETTURA.md), [06_VERIFICA.md](../docs/REWRITE/06_VERIFICA.md).
