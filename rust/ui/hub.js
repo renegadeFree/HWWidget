@@ -661,7 +661,7 @@ function classifyAiMessage(msg) {
   const text = String(msg || '').trim();
   if (!text) return 'none';
   if (/serve (la|il) |token di utilizzo mancante|troppo corto/i.test(text)) return 'warn';
-  if (/errore|non valido|non valida|scadut|scaduta|negat|rifiut|401|403|429|limite|fallit|impossibile|non disponibile|mancante|non riuscit|coincide/i.test(text)) return 'danger';
+  if (/errore|non valido|non valida|scadut|scaduta|negat|rifiut|401|403|429|limite|fallit|impossibile|non disponibile|mancante|non riuscit|coincide|timeout|troppe richieste|HTTP \d{3}/i.test(text)) return 'danger';
   return 'ok';
 }
 function aiMessagesFor(key) {
@@ -682,6 +682,18 @@ function providerState(key) {
   const ai = state.ai || {};
   const msgs = aiMessagesFor(key);
   const msg = msgs.join(' · ');
+  // DeepSeek: l'uso mostrato è dell'ultima lettura riuscita (l'ultimo tentativo è
+  // fallito, es. timeout): stato "dati non aggiornati" con il motivo e l'ora dell'ultimo dato.
+  const stale = key === 'deepseek' && !!(ai.deep && ai.deep.usageStale);
+  if (stale) {
+    return {
+      configured: true,
+      level: 'warn',
+      short: t('ai.stateStale', { time: fmtClockIso(ai.deep.usageFetchedUtc) || '—' }),
+      detail: msg || String(ai.status || ''),
+      color: 'var(--warn)',
+    };
+  }
   if (msg) {
     const kind = classifyAiMessage(msg);
     if (kind === 'warn') return { configured: true, level: 'warn', short: t('ai.statePartial'), detail: msg, color: 'var(--warn)' };
@@ -3899,6 +3911,7 @@ Object.assign(STR, {
   'ai.stateBalanceError': ['Saldo non letto', 'Balance not read'],
   'ai.stateWaiting': ['In attesa', 'Waiting'],
   'ai.statePartial': ['Configurazione parziale', 'Partial setup'],
+  'ai.stateStale': ['Dati uso non aggiornati ({time})', 'Usage data not refreshed ({time})'],
   'ai.notConfiguredTitle': ['Nessun provider configurato.', 'No provider configured.'],
   'ai.notConfiguredBody': ['Scegli un provider, incolla la chiave e premi «Verifica e salva». Per DeepSeek servono chiave API e token di utilizzo.', 'Pick a provider, paste the key and press “Verify and save”. DeepSeek needs both the API key and the usage token.'],
   'ai.providerLabel': ['Provider', 'Provider'],

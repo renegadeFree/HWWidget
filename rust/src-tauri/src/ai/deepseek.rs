@@ -696,15 +696,18 @@ fn fetch_usage_core(
         ("x-app-version", PLATFORM_APP_VERSION),
     ];
 
+    // `amount` e `cost` usano un timeout più ampio (90 s): l'endpoint dei costi calcola il
+    // mese al volo e con uso intenso può impiegare 20–40 s; con il timeout unico di 20 s
+    // la lettura falliva a intermittenza e il widget restava con il solo saldo.
     let amount_url = format!("{AMOUNT_ENDPOINT}?{query}");
-    let amount = http::get(&amount_url, PLATFORM_HOST, &headers);
+    let amount = http::get_with_timeout(&amount_url, PLATFORM_HOST, &headers, http::USAGE_TIMEOUT_SECS);
     if !amount.ok {
         return Err(http::describe(&amount, INVALID_USAGE_TOKEN_MESSAGE));
     }
     validate_amount_json(&amount.body)?;
 
     let cost_url = format!("{COST_ENDPOINT}?{query}");
-    let cost = http::get(&cost_url, PLATFORM_HOST, &headers);
+    let cost = http::get_with_timeout(&cost_url, PLATFORM_HOST, &headers, http::USAGE_TIMEOUT_SECS);
     if !cost.ok {
         return Err(http::describe(&cost, INVALID_USAGE_TOKEN_MESSAGE));
     }
@@ -712,6 +715,8 @@ fn fetch_usage_core(
     validate_cost_json(&cost.body, &preferred)?;
     parse_usage(&amount.body, &cost.body, usage, local_now.date_naive())?;
     usage.usage_ok = true;
+    usage.usage_stale = false;
+    usage.usage_fetched_utc = usage.fetched_utc.clone();
     Ok(())
 }
 

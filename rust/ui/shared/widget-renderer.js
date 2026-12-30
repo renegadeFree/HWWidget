@@ -87,6 +87,8 @@ const TEXT = {
     noProvider: 'Nessun fornitore attivo',
     dsHint: 'token di utilizzo non impostato o non valido · Hub → AI & provider',
     dsBalanceHint: 'saldo non letto: controlla la chiave API DeepSeek in Hub → AI & provider',
+    dsStale: 'dati non aggiornati',
+    dsStaleAt: 'ultimo aggiornamento',
     details: 'Dettagli', refresh: 'Aggiorna saldo, token e API', waiting: 'in attesa…',
     totalRow: 'Totale', cores: 'Core', engine: 'Engine', disks: 'Dischi',
     frequency: 'Frequenza', memory: 'Memoria', adapter: 'Adattatore', link: 'Link',
@@ -117,6 +119,8 @@ const TEXT = {
     noProvider: 'No active provider',
     dsHint: 'usage token not set or invalid · Hub → AI & provider',
     dsBalanceHint: 'balance not read: check the DeepSeek API key in Hub → AI & provider',
+    dsStale: 'data not refreshed',
+    dsStaleAt: 'last update',
     details: 'Details', refresh: 'Refresh balance, tokens and API', waiting: 'waiting…',
     totalRow: 'Total', cores: 'Core', engine: 'Engine', disks: 'Disks',
     frequency: 'Frequency', memory: 'Memory', adapter: 'Adapter', link: 'Link',
@@ -960,16 +964,31 @@ export function createWidgetView(options = {}) {
         ctotal.textContent = '';
       }
       const hasUsage = typeof d.usageOk === 'boolean' ? d.usageOk : (models.length > 0 || days.length > 0);
-      // Il suggerimento dice cosa manca: prima il token, poi (se l'uso funziona ma il
-      // saldo no) il motivo riportato dal backend, es. chiave API non valida.
+      // Il suggerimento dice cosa manca o che i dati non sono aggiornati: prima l'uso
+      // (token/errore/timeout), poi (se l'uso funziona ma il saldo no) il saldo.
+      const statusParts = String(d.status || '').split(' · ').map((x) => x.trim()).filter(Boolean);
+      const usagePart = statusParts.find((x) => /^DeepSeek uso/i.test(x)) || '';
+      const saldoPart = statusParts.find((x) => /^DeepSeek saldo/i.test(x)) || '';
+      const usageMsg = usagePart.replace(/^DeepSeek uso:\s*/i, '');
+      const usageStale = !!(d.usageStale && hasUsage);
       let hintText = '';
       if (!hasUsage) {
-        hintText = S.dsHint;
+        hintText = usageMsg || S.dsHint;
+      } else if (usageStale) {
+        // Dati dell'ultima lettura riuscita: il backend li conserva quando il refresh
+        // fallisce (es. timeout dell'endpoint costi) e li marca `usageStale`.
+        const bits = [];
+        if (usageMsg) bits.push(usageMsg);
+        bits.push(S.dsStale);
+        const t = new Date(String(d.usageFetchedUtc || ''));
+        if (!Number.isNaN(t.getTime())) {
+          const hh = String(t.getHours()).padStart(2, '0');
+          const mm = String(t.getMinutes()).padStart(2, '0');
+          bits.push(`${S.dsStaleAt} ${hh}:${mm}`);
+        }
+        if (!hasBalance) bits.push(saldoPart || S.dsBalanceHint);
+        hintText = bits.join(' · ');
       } else if (!hasBalance) {
-        const saldoPart = String(d.status || '')
-          .split(' · ')
-          .map((x) => x.trim())
-          .find((x) => /^DeepSeek saldo/i.test(x));
         hintText = saldoPart || S.dsBalanceHint;
       }
       hint.hidden = !hintText;

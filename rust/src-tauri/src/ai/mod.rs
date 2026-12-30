@@ -78,6 +78,11 @@ pub struct DeepSeekUsage {
     /// RFC3339 UTC.
     pub fetched_utc: String,
     pub usage_ok: bool,
+    /// I dati d'uso mostrati provengono dall'ultima lettura riuscita: l'ultimo tentativo
+    /// è fallito (timeout/rete) e il backend ha conservato i valori precedenti.
+    pub usage_stale: bool,
+    /// RFC3339 UTC dell'ultima lettura d'uso riuscita (anche quando `usage_stale`).
+    pub usage_fetched_utc: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

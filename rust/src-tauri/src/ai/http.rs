@@ -1,5 +1,6 @@
 //! HTTP comune del modulo AI: solo HTTPS verso host fissi, nessun redirect automatico,
-//! risposte limitate a 4 MB, timeout 20 s, User-Agent dichiarato.
+//! risposte limitate a 4 MB, timeout 20 s (90 s per l'endpoint `cost` di DeepSeek
+//! platform, che con molti dati impiega decine di secondi), User-Agent dichiarato.
 //! Gli header di autenticazione sono passati dal chiamante e valgono solo per la singola
 //! richiesta; nessun corpo o segreto compare in messaggi di errore o log.
 
@@ -11,6 +12,10 @@ use ureq::tls::{TlsConfig, TlsProvider};
 pub const USER_AGENT: &str = "HWWidgetRs/2.1";
 pub const MAX_RESPONSE_BYTES: u64 = 4 * 1024 * 1024;
 pub const REQUEST_TIMEOUT_SECS: u64 = 20;
+/// Timeout per `/usage/amount` e `/usage/cost` di platform.deepseek.com: il costo del
+/// mese è calcolato al volo dal server e con uso intenso può superare i 20 s (misurati
+/// 21–39 s); con il vecchio timeout l'uso andava in errore e il widget restava col solo saldo.
+pub const USAGE_TIMEOUT_SECS: u64 = 90;
 
 /// Esito di una GET già filtrata da [`validate_http_endpoint`]: corpo solo per 2xx,
 /// messaggio utente già ripulito (mai corpo, header o segreti).
@@ -34,13 +39,13 @@ impl HttpResult {
 }
 
 /// Agente ureq 3.6.1 condiviso: `max_redirects(0)` (in ureq 2 si chiamava `redirects(0)`),
-/// errori HTTP restituiti come risposta (status ispezionabile), solo HTTPS, 20 s globali
-/// (header + corpo).
-fn agent() -> &'static Agent {
-    static AGENT: OnceLock<Agent> = OnceLock::new();
-    AGENT.get_or_init(|| {
+/// errori HTTP restituiti come risposta (status ispezionabile), solo HTTPS, timeout
+/// globale (header + corpo) pari a `timeout_secs`. Due istanze condivise: 20 s per le
+/// chiamate normali, 90 s per l'uso DeepSeek.
+fn agent(timeout_secs: u64) -> &'static Agent {
+    fn build(timeout_secs: u64) -> Agent {
         Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(REQUEST_TIMEOUT_SECS)))
+            .timeout_global(Some(Duration::from_secs(timeout_secs)))
             .max_redirects(0)
             .http_status_as_error(false)
             .https_only(true)
@@ -52,7 +57,14 @@ fn agent() -> &'static Agent {
             )
             .build()
             .into()
-    })
+    }
+    if timeout_secs == USAGE_TIMEOUT_SECS {
+        static AGENT_USAGE: OnceLock<Agent> = OnceLock::new();
+        AGENT_USAGE.get_or_init(|| build(USAGE_TIMEOUT_SECS))
+    } else {
+        static AGENT: OnceLock<Agent> = OnceLock::new();
+        AGENT.get_or_init(|| build(REQUEST_TIMEOUT_SECS))
+    }
 }
 
 /// Valida un endpoint: solo HTTPS assoluto, host esatto (case-insensitive), nessuna
@@ -116,17 +128,29 @@ pub fn validate_http_endpoint(url: &str, allowed_host: &str) -> Result<(), Strin
 /// GET verso `url` (già validato contro `allowed_host`). Non segue redirect, non legge
 /// oltre 4 MB, non restituisce mai corpi per stati non 2xx.
 pub(crate) fn get(url: &str, allowed_host: &str, headers: &[(&str, &str)]) -> HttpResult {
+    get_with_timeout(url, allowed_host, headers, REQUEST_TIMEOUT_SECS)
+}
+
+/// Come [`get`], con timeout globale esplicito (usato per l'uso DeepSeek, più lento).
+pub(crate) fn get_with_timeout(
+    url: &str,
+    allowed_host: &str,
+    headers: &[(&str, &str)],
+    timeout_secs: u64,
+) -> HttpResult {
     if validate_http_endpoint(url, allowed_host).is_err() {
         return HttpResult::fail(0, "endpoint non consentito");
     }
-    let mut request = agent().get(url);
+    let timeout_secs = timeout_secs.max(1);
+    let timeout_message = format!("timeout della richiesta ({timeout_secs} s)");
+    let mut request = agent(timeout_secs).get(url);
     for (name, value) in headers {
         request = request.header(*name, *value);
     }
     let mut response = match request.call() {
         Ok(response) => response,
         Err(ureq::Error::Timeout(_)) => {
-            return HttpResult::fail(0, "timeout della richiesta (20 s)");
+            return HttpResult::fail(0, timeout_message);
         }
         Err(ureq::Error::BadUri(_)) | Err(ureq::Error::Http(_)) => {
             return HttpResult::fail(0, "endpoint non consentito");
@@ -162,7 +186,7 @@ pub(crate) fn get(url: &str, allowed_host: &str, headers: &[(&str, &str)]) -> Ht
         Err(ureq::Error::BodyExceedsLimit(_)) => {
             HttpResult::fail(status, "risposta oltre il limite di 4 MB")
         }
-        Err(ureq::Error::Timeout(_)) => HttpResult::fail(0, "timeout della richiesta (20 s)"),
+        Err(ureq::Error::Timeout(_)) => HttpResult::fail(0, timeout_message),
         Err(_) => HttpResult::fail(0, "errore di rete"),
     }
 }

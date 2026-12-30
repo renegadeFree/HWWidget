@@ -9,7 +9,7 @@ use crate::secrets;
 use crate::sensors::{SensorEngine, SensorSnapshot};
 use crate::store::{self, Preferences};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime};
 
@@ -25,6 +25,8 @@ pub struct AppState {
     pub ai_refreshing: Arc<AtomicBool>,
     pub last_ai_fetch: Arc<Mutex<Option<SystemTime>>>,
     pub ai_fetch_started: Arc<Mutex<Option<Instant>>>,
+    /// Tentativi AI consecutivi con problemi (per il retry rapido con backoff).
+    pub ai_fail_streak: Arc<AtomicU32>,
     pub hud_active: Arc<AtomicBool>,
     pub widgets_hidden: Arc<AtomicBool>,
     pub save_throttle: Arc<Mutex<HashMap<String, Instant>>>,
@@ -127,6 +129,7 @@ impl AppState {
             ai_refreshing: Arc::new(AtomicBool::new(false)),
             last_ai_fetch: Arc::new(Mutex::new(last_ai_fetch)),
             ai_fetch_started: Arc::new(Mutex::new(None)),
+            ai_fail_streak: Arc::new(AtomicU32::new(0)),
             hud_active: Arc::new(AtomicBool::new(hud_any)),
             widgets_hidden: Arc::new(AtomicBool::new(false)),
             save_throttle: Arc::new(Mutex::new(HashMap::new())),

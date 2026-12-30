@@ -501,6 +501,7 @@ pub fn clear_secrets(app: AppHandle, state: State<'_, AppState>) -> Result<Secre
     if let Ok(mut slot) = state.last_ai_fetch.lock() {
         *slot = None;
     }
+    state.ai_fail_streak.store(0, std::sync::atomic::Ordering::SeqCst);
     let _ = app.emit("ai-updated", &empty);
     Ok(status)
 }

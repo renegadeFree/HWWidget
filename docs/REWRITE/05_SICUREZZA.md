@@ -29,8 +29,9 @@
 
 - Endpoint: `api.deepseek.com/user/balance`, `platform.deepseek.com/api/v0/usage/amount|cost`, `api.openai.com/v1/organization/costs`, `api.anthropic.com/v1/organizations/cost_report`.
 - `validate_http_endpoint`: solo HTTPS assoluto, host esatto, niente userinfo/porta non predefinita/frammento.
-- Client `ureq 3.6.1` (native-tls/schannel): `max_redirects(0)`, `https_only(true)`, `http_status_as_error(false)`, `timeout_global(20s)`, UA `HWWidgetRs/2.1`, corpo limitato a 4 MB; un 3xx è riportato come errore.
+- Client `ureq 3.6.1` (native-tls/schannel): `max_redirects(0)`, `https_only(true)`, `http_status_as_error(false)`, `timeout_global` 20 s (90 s solo per `usage/amount` e `usage/cost` di platform.deepseek.com, endpoint lento: dalla 2.7.0, `USAGE_TIMEOUT_SECS`), UA `HWWidgetRs/2.1`, corpo limitato a 4 MB; un 3xx è riportato come errore.
 - Messaggi d'errore fissi e senza corpo/segreti; nessun salvataggio di risposte su disco o log.
+- Robustezza DeepSeek (2.7.0): un refresh fallito conserva in memoria l'ultima lettura d'uso riuscita (`usageStale`) e ritenta con backoff; nessun nuovo dato raccolto o inviato, nessuna richiesta aggiuntiva a provider diversi da quelli già configurati, nessuna acquisizione automatica di token/cookie (il token di sessione resta manuale).
 - OpenAI riceve solo `Authorization: Bearer`; Anthropic solo `x-api-key` + `anthropic-version`; DeepSeek platform solo il token di sessione; nessun header di autenticazione su altri host.
 - Scansione log CLI: solo percorso utente, limiti di file (3000), coda (2 MB), profondità (6), età (7/30 giorni), esclusione reparse point; nessun contenuto oltre ai conteggi.
 - URL esterno: unico `https://platform.deepseek.com/` aperto con `ShellExecuteW`; nessun URL arbitrario.

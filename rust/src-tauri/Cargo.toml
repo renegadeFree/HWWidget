@@ -1,6 +1,6 @@
 [package]
 name = "hwwidget"
-version = "2.6.0"
+version = "2.7.0"
 edition = "2021"
 rust-version = "1.92"
 description = "HW Widget — riscrittura Rust/Tauri del monitor di sistema per Windows 11"

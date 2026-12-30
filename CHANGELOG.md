@@ -1,5 +1,60 @@
 # Changelog — HW Widget Next
 
+## 2.7.0 — 30 dicembre 2026
+
+### Corretto
+
+- **DeepSeek: dopo qualche minuto restava solo il saldo** — causa: l'endpoint
+  `platform.deepseek.com/api/v0/usage/cost` è lento a intermittenza (misurati 21,6–39,3 s;
+  `amount` 1–4 s, saldo rapido). Il client HTTP aveva un timeout unico di 20 s: quando il
+  costo lo superava, il refresh ogni `aiRefreshMinutes` (5 min nella config dell'utente)
+  falliva con «timeout della richiesta (20 s)»; lo snapshot veniva ricreato da zero e
+  l'uso (modelli, oggi/mese, grafico) spariva, lasciando solo il saldo e l'hint generico
+  «token di utilizzo non impostato o non valido». Ora:
+  - **timeout dedicato di 90 s** per `usage/amount` e `usage/cost` (`http::USAGE_TIMEOUT_SECS`,
+    `http::get_with_timeout`); le altre chiamate AI restano a 20 s;
+  - **l'ultima lettura d'uso riuscita non viene più persa**: `ai_task::merge_stale_usage`
+    conserva modelli, giorni, oggi/mese, la marca `usageStale=true` e `usageFetchedUtc`,
+    aggiornando saldo e messaggio del tentativo. Il widget mostra i dati con l'avviso
+    «<motivo> · dati non aggiornati · ultimo aggiornamento HH:mm» (es. «timeout della
+    richiesta (90 s)», «token di utilizzo non valido o scaduto: riprendilo da
+    platform.deepseek.com.»); l'Hub mostra «Dati uso non aggiornati (HH:mm)» e classifica
+    correttamente timeout/HTTP come errore;
+  - **retry rapido con backoff** dopo errori transitori: 20, 40, 80, 160, 320, 640 s, al
+    massimo l'intervallo configurato (`ai_fail_streak`, `retry_delay_secs`); gli errori di
+    credenziali (token scaduto/non valido, API key non valida) non fanno retry rapido e
+    restano segnalati finché il token non viene reincollato in Hub → AI & provider (che
+    salva e forza subito un refresh). `clear_secrets` azzera lo streak.
+  - Se manca l'uso, l'hint mostra il messaggio reale (`DeepSeek uso: ...`) invece del
+    generico «token di utilizzo non impostato o non valido».
+- **Diagnosi (profilo reale, 2.6.0)**: con `aiRefreshMinutes=5` il refresh delle 22:07 è
+  riuscito al limite (~20 s) e quello delle 22:12 in ~10 s; misure dirette dell'endpoint:
+  21,6 / 39,3 / 27,0 / 33,6 s su 4 chiamate consecutive tra 22:04 e 22:05 (poi 2–3,5 s
+  alle 22:13), `amount` 0,5–4,1 s, saldo 200 in ~1 s. Con il timeout di 20 s i refresh
+  lenti fallivano e azzeravano l'uso → sintomo «dopo tot minuti solo il saldo».
+
+### Verifiche
+
+- 76 test Rust (7 nuovi in `ai_task`: merge stale con saldo nuovo/messaggio, ripetuti
+  fallimenti mantengono l'ora originale, successo sostituisce lo stale, fallimento senza
+  uso precedente, nessun uso vecchio senza segreti DeepSeek, backoff 20→300 s con cap
+  all'intervallo, errori auth senza retry rapido) + selftest 13/13; build 2.7.0:
+  `HWWidgetRs.exe` 5.306.880 byte, SHA-256 `ea68e255…`.
+- Probe (`%TEMP%\hw-270-probe`, copia del profilo reale 2.6.0): prima lettura riuscita in
+  ~40 s (il `cost` lento non fa più fallire); token d'uso sostituito con uno non valido →
+  refresh: saldo nuovo `$13,73`, uso conservato (`usageOk=true`, `usageStale=true`,
+  oggi `$6,13`, mese `$17,95`, 2 modelli, 31 giorni, `usageFetchedUtc` precedente),
+  status «DeepSeek uso: token di utilizzo non valido o scaduto…»; widget con tutti i dati
+  e hint «… · dati non aggiornati · ultimo aggiornamento 22:26», grafico visibile;
+  Hub «DeepSeek — Dati uso non aggiornati (22:26)»; nessun retry rapido su errore auth
+  (stato invariato dopo 25 s); ripristinato il token → refresh fresco (`usageStale=false`).
+- Errore transitorio (secrets corrotto): refresh → uso conservato + stale, saldo non
+  letto; ripristinato secrets → retry automatico (senza refresh manuale) riuscito ~22 s
+  dopo il fallimento (recupero osservato a +31 s dal ripristino); hint del widget
+  «dati non aggiornati · ultimo aggiornamento 22:23 · saldo non letto: …».
+- <verifica reale 2.7.0 — da completare>
+- Dettagli in [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
+
 ## 2.6.0 — 30 dicembre 2026
 
 ### Corretto
