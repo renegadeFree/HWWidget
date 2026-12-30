@@ -1,4 +1,4 @@
-# HW Widget Rs 2.5.0
+# HW Widget Rs 2.5.1
 
 Widget di monitoraggio per Windows 11 con materiale Acrylic/Mica, grafici in tempo reale,
 cinque layout fedeli alla versione classica e un nuovo Hub di controllo — «Banco di misura».
@@ -9,7 +9,7 @@ l'implementazione .NET 10/WPF della 2.0.0, che resta nel repository (`src/`, `te
 [`rust/`](rust/README.md)).
 
 - **Ramo**: `fork/hwwidget-next` (la versione classica resta su `main`, tag `v1.2.4`).
-- **Prodotto**: HW Widget Rs 2.5.0 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
+- **Prodotto**: HW Widget Rs 2.5.1 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
 - **Dati**: `%LOCALAPPDATA%\HWWidgetRs`, isolati dalla vecchia HWWidget (override `--data-dir`).
 - **Primo avvio**: se il profilo è nuovo, importa automaticamente i **widget** da
   `%APPDATA%\HWWidget` (colori, layout, posizioni, scala; sbloccati) e, sempre una sola
@@ -40,7 +40,7 @@ profilo non ha una chiave DeepSeek valida viene importata quella `sk-…` della 
 classica: il **Saldo** torna visibile senza reinserire nulla. In alternativa (o per
 reimportare) **Hub → AI & provider → «Importa dalla versione classica»**.
 
-## Cosa c'è nella 2.5.0
+## Cosa c'è nella 2.5.1
 
 | Area | Cosa fa |
 |---|---|
@@ -48,7 +48,7 @@ reimportare) **Hub → AI & provider → «Importa dalla versione classica»**.
 | Layout | Righe compatte, Card per elemento, Tessere, Pannello, Pannello + grafici |
 | Fedeltà classica | angoli arrotondati DWM + Acrylic legacy con tint; nessun bordo quadro; colori personalizzati solo in Pannello/Pannello+grafici; i grafici si dividono lo spazio extra al ridimensionamento (`_extraGraph`); posizione salvata come monitor + offset |
 | Hub | «Banco di misura»: Plancia, Widget (editor con palco 1:1), Aggiungi, Aspetto, AI & provider, Impostazioni; tema chiaro/scuro, accento, scala, lingua IT/EN |
-| Widget | drag, ridimensionamento dai bordi/angoli (fino a 10 px, con freccia di sistema e lato/angolo acceso) o dalla maniglia, adatta altezza, menu contestuale con «Blocca posizione e dimensioni», Posizione (sempre in primo piano, tieni sul desktop, reimposta), tema, materiali, opacità, scala, colori, popup dettagli; **tasto destro attivo anche in HUD/clic attraverso** e **solo sul widget cliccato**; **«Metriche estese» per widget** (GHz e watt di CPU/GPU, temperatura e RPM del disco, GB della RAM, link della rete) accanto alla ⓘ del titolo in Pannello/Pannello+grafici e nelle righe negli altri layout |
+| Widget | drag, ridimensionamento dai bordi/angoli (fino a 10 px, con freccia di sistema e lato/angolo acceso) o dalla maniglia, adatta altezza, menu contestuale con «Blocca posizione e dimensioni», Posizione (sempre in primo piano, tieni sul desktop, reimposta), tema, materiali, opacità, scala, colori, popup dettagli; **tasto destro attivo anche in HUD/clic attraverso** e **solo sul widget cliccato**; **«Metriche estese» per widget** (GHz e watt di CPU/GPU, temperatura e RPM del disco, GB della RAM, link della rete) allineate a destra nella riga del titolo (dopo la ⓘ) in Pannello/Pannello+grafici e nelle righe negli altri layout |
 | AI | DeepSeek (saldo ufficiale + token/uso/costi/giorno; il grafico «Consumo» si adatta alla dimensione del widget come gli altri grafici), OpenAI/Anthropic costi mese/settimana, token dai log CLI Codex/Claude, budget per provider; import una-tantum delle chiavi della versione classica e pulsante nell'Hub |
 | Shell | tray, doppio clic Hub, hotkey HUD `Ctrl+Alt+H` (fallback `Ctrl+Shift+H`), avvio con Windows, click-through/HUD per widget, **aggiornamenti automatici firmati** |
 | Sicurezza | WebView solo asset locali con CSP; HTTPS fisso nel backend; DPAPI; risposte max 4 MB; nessun dump di segreti; aggiornamenti verificati con SHA-256 + firma ECDSA P-256 |
@@ -107,7 +107,7 @@ HWWidgetRs.exe --version
 - **Bordo accento**: quando un click dà il focus alla WebView2 (pur senza attivare la finestra), Windows può disegnare il sottile bordo accento (arancione su questo PC) lungo il perimetro arrotondato; non è il vecchio rettangolo Acrylic dietro gli angoli. In HUD/clic attraverso il bordo non compare.
 - **Menu in HUD**: un hook globale del mouse (`WH_MOUSE_LL`, `hud_menu.rs`) intercetta il solo tasto destro sopra i widget in clic attraverso visibili (controllo di z-order: se il widget è coperto da un'altra finestra, il clic resta all'altra finestra). Il tasto destro viene soppresso per la finestra sottostante; il clic attraverso del widget è sospeso solo mentre il menu è aperto (la configurazione `clickThrough` non cambia) e ripristinato alla scelta di una voce, a un clic fuori o al cambio HUD/chiusura. Il menu si apre **solo sul widget cliccato** (eventi `emit_to` mirati + listener sul target `WebviewWindow`). Nessun altro evento del mouse viene bloccato o registrato. Il menu si usa col mouse (l'hook non gestisce la tastiera).
 - **DeepSeek**: il grafico giornaliero «Consumo» si divide lo spazio extra (`--wv-extra`) e il widget non lascia più la fascia vuota in fondo (l'ultima sezione e la scheda del grafico non aggiungono margini finali: a 316×456 il grafico cresce fino a 434/434 px). Allungando il widget il grafico cresce fino a riempire l'altezza; allargandolo il contenuto scala con la larghezza e, se serve, si riduce con il `fit`. Resta il limite noto delle API interne DeepSeek (usage) non ufficiali.
-- **Metriche estese (riferimento Argus 0.10.1)**: `showSecondary` è l'interruttore per widget («Metriche estese» in Hub → editor → Comportamento, default attivo). In Pannello/Pannello+grafici i valori extra sono nella riga del titolo a destra della ⓘ, senza righe o grafici aggiuntivi; in Righe/Card/Tessere sono nelle righe/tessere. **Limiti**: temperatura CPU non disponibile senza sensori kernel (Argus usa il driver PawnIO); RPM richiede SMART/ATA con privilegi amministrativi (in Argus è nel servizio privilegiato/dettagli disco) e non esiste per gli SSD NVMe → `disk.rpm` è `null`, la UI mostra «RPM n/d» con suggerimento. La temperatura disco è quella del disco fisico del volume di sistema (es. `C:`); gli altri dischi non sono mostrati. Nessun codice AGPL di Argus è stato copiato: solo elenco metriche e approccio.
+- **Metriche estese (riferimento Argus 0.10.1)**: `showSecondary` è l'interruttore per widget («Metriche estese» in Hub → editor → Comportamento, default attivo). In Pannello/Pannello+grafici i valori extra sono nella riga del titolo **allineati a destra** (partono dal bordo destro della riga, dopo la ⓘ), senza righe o grafici aggiuntivi; in Righe/Card/Tessere sono nelle righe/tessere. **Limiti**: temperatura CPU non disponibile senza sensori kernel (Argus usa il driver PawnIO); RPM richiede SMART/ATA con privilegi amministrativi (in Argus è nel servizio privilegiato/dettagli disco) e non esiste per gli SSD NVMe → `disk.rpm` è `null`, la UI mostra «RPM n/d» con suggerimento. La temperatura disco è quella del disco fisico del volume di sistema (es. `C:`); gli altri dischi non sono mostrati. Nessun codice AGPL di Argus è stato copiato: solo elenco metriche e approccio.
 - **`keepOnDesktop`/Win+D** è applicato: con «Tieni sul desktop (Win+D)» il widget resta visibile sopra il desktop quando si preme Win+D (owner = shell del desktop, come la classica). Posizione (monitor + offset area di lavoro) e dimensioni sono persistenti; il ripristino multi-monitor è verificato.
 - **GPU**: solo NVIDIA via NVML; su AMD/Intel la sezione GPU mostra `n/d`.
 - **Disco**: il tasso somma i volumi (possibile doppio conteggio su partizioni dello stesso disco); temperatura e RPM si riferiscono al disco fisico del volume di sistema.
@@ -125,7 +125,7 @@ HWWidgetRs.exe --version
 ## Struttura
 
 ```text
-rust/                     applicazione 2.5.0 (Rust + Tauri 2)
+rust/                     applicazione 2.5.1 (Rust + Tauri 2)
   src-tauri/              backend Rust (sensori, AI, store, finestre, DWM, selftest)
   ui/                     Hub «Banco di misura» + widget + renderer condiviso
   build.ps1               check / test / build / selftest / dist

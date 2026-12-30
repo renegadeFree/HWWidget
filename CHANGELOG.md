@@ -1,5 +1,23 @@
 # Changelog — HW Widget Next
 
+## 2.5.1 — 30 dicembre 2026
+
+### Corretto
+
+- **Allineamento delle metriche estese**: nella riga del titolo di Pannello/Pannello+grafici
+  i valori extra (GHz, watt, °C, RPM, GB, link) sono ora **allineati a destra**: partono
+  dal bordo destro della riga (dopo la ⓘ del titolo), non subito dopo la ⓘ come nella
+  2.5.0. Solo CSS (`.wv-section-ext { margin-left: auto }`); nessun altro cambiamento
+  funzionale rispetto alla 2.5.0.
+
+### Verifiche
+
+- 63 test Rust + selftest 13/13; verifica sul profilo di prova e sul profilo reale
+  (aggiornamento 2.5.0 → 2.5.1): i valori extra terminano sul bordo destro della riga
+  (es. `main` 326×998: bordo destro dell'header ≈ 307 px, fine del testo ≈ 307 px; prima,
+  con l'allineamento adiacente, il testo iniziava a x≈106–122 px). Dettagli in
+  [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
+
 ## 2.5.0 — 30 dicembre 2026
 
 ### Aggiunto

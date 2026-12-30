@@ -69,7 +69,7 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 ### Bootstrap
 ```json
 {
-  "version": "2.5.0",
+  "version": "2.5.1",
   "paths": { "dataDir": "…", "widgetsDir": "…", "secretsFile": "…" },
   "widgets": [WidgetConfig],
   "prefs": Preferences,
@@ -94,7 +94,7 @@ Documento operativo per l'implementazione: comandi Tauri, eventi, forme JSON e A
 ### WidgetConfig (schema 2, camelCase)
 Campi: `schema`, `id`, `name`, `hasPosition`, `monitor`, `offsetX`, `offsetY`, `width`, `height`, `showNetwork`, `showCpu`, `showGpu`, `showRam`, `showDisk`, `showAi`, `showDeepSeek`, `showSecondary`, `showTitle`, `aiProviders`, `aiBudgets`, `order`, `layout` (`rows|cards|tiles|panel|panelgraph`), `graphStyle` (`area|line|bars|step`), `theme` (`system|dark|light`), `backdrop` (`blur|mica|micaalt|acrylic|none`), `panelOpacity`, `textScale`, `rowScale`, `uiScale`, `colors`, `graphWidthScale`, `graphHeightScale`, `graphSeconds`, `intervalSeconds`, `topmost`, `keepOnDesktop`, `locked`, `clickThrough`, `closed`, `softwareRender`.
 
-`showSecondary` (default `true`) è l'interruttore **«Metriche estese»** per widget (Hub → editor → Comportamento). In `rows`/`cards`/`tiles` aggiunge le letture secondarie di `readout` (CPU % · GHz · W; GPU % · °C · GB · GHz · W; RAM % · GB · velocità; disco lettura · scrittura · °C · RPM; rete ↓ · ↑ · link). In `panel`/`panelgraph` i valori extra sono nella riga del titolo della sezione, subito a destra della ⓘ (CPU «GHz · W»; GPU «°C · GHz · W», con la memoria nella riga VRAM; RAM «GB», con la riga Uso in %; Disco «°C · RPM», con Lettura/Scrittura nella coppia di grafici; Rete «link», con Upload/Download nella coppia di grafici): nessuna riga o grafico aggiuntivo. Con `showSecondary=false` il pannello resta quello della 2.4.0 (GPU: Uso, Temp, VRAM; RAM: Uso in GB).
+`showSecondary` (default `true`) è l'interruttore **«Metriche estese»** per widget (Hub → editor → Comportamento). In `rows`/`cards`/`tiles` aggiunge le letture secondarie di `readout` (CPU % · GHz · W; GPU % · °C · GB · GHz · W; RAM % · GB · velocità; disco lettura · scrittura · °C · RPM; rete ↓ · ↑ · link). In `panel`/`panelgraph` i valori extra sono nella riga del titolo della sezione, **allineati a destra (partono dal bordo destro della riga, dopo la ⓘ)** (CPU «GHz · W»; GPU «°C · GHz · W», con la memoria nella riga VRAM; RAM «GB», con la riga Uso in %; Disco «°C · RPM», con Lettura/Scrittura nella coppia di grafici; Rete «link», con Upload/Download nella coppia di grafici): nessuna riga o grafico aggiuntivo. Con `showSecondary=false` il pannello resta quello della 2.4.0 (GPU: Uso, Temp, VRAM; RAM: Uso in GB).
 
 ### Preferences
 `{ language: "it"|"en", aiRefreshMinutes: 5|15|60|180, autoUpdate: true, autostart, hudHotkey, reduceMotion, theme: "system"|"dark"|"light", accent: "#RRGGBB", uiScale: 0.9|1|1.1|1.25, defaultBackdrop, defaultPanelOpacity, legacyKeysImported: false, lockedCleared: false }`. `autoUpdate` (default `true`) abilita controllo all'avvio/ogni 6 h, download, verifica e installazione automatica; un vecchio `checkUpdatesStartup` viene ignorato. `legacyKeysImported` e `lockedCleared` sono i flag delle migrazioni una-tantum della 2.3.0 (import chiavi classiche; sblocco dei widget ereditati con `locked=true`).

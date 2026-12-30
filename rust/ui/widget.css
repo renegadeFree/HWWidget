@@ -582,12 +582,12 @@
   white-space: nowrap;
 }
 
-/* Metriche estese: riepilogo compatto nella riga del titolo, subito a destra della ⓘ.
-   `margin-right: auto` lo tiene accanto al titolo (lo spazio libero resta a destra). */
+/* Metriche estese: riepilogo compatto nella riga del titolo, allineato a DESTRA
+   (parte dal bordo destro della riga, dopo la ⓘ del titolo). */
 .wv-section-ext {
   flex: 0 1 auto;
   min-width: 0;
-  margin-right: auto;
+  margin-left: auto;
   font-family: var(--wv-mono);
   font-size: calc(9.5 * var(--wv-u) * 1px);
   font-weight: 600;
