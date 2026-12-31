@@ -87,6 +87,20 @@
   reali con angoli puliti a 20 px), `hub-aspetto-angoli-reale.png` (Hub → Aspetto →
   «Angoli dei widget»: «Automatico (20 px)», «Rilevato: Windhawk · raggio 20 px
   (piccolo 4 px)», footer `v2.8.0`).
+### Documentazione e vetrina GitHub
+
+- **Vetrina del repository aggiornata**: nuovo [README](README.md) con le immagini della
+  2.8.0 (`docs/showcase/`), la sezione «Angoli arrotondati adattivi» e la tabella delle
+  funzionalità aggiornata; ramo predefinito del repository portato a
+  `fork/hwwidget-next` (la versione classica .NET resta su `main`, con un avviso in testa
+  al vecchio README); descrizione e topic del repository aggiornati; note della release
+  `v2.8.0` con anteprime; immagine social `docs/showcase/social-preview.png` (1280×640)
+  pronta per le impostazioni GitHub del repository.
+- Catture della vetrina: Hub → Plancia (scura e chiara), Widget/editor, Aggiungi, Aspetto
+  (scura e chiara), AI & provider, Impostazioni; widget reali `TUTTO` e `Deepseek` a 20 px;
+  confronto angoli, menu «Angoli arrotondati» e editor. Le schermate dell'Hub sono tratte
+  dal profilo reale 2.8.0 (le varianti chiare e la Plancia «pulita» da una copia del
+  profilo in `%TEMP%` con i widget nascosti rimossi e il solo tema cambiato).
 - Dettagli in [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
 
 ## 2.7.0 — 30 dicembre 2026

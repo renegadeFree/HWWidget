@@ -1,145 +1,189 @@
-# HW Widget Rs 2.8.0
+# HW Widget Rs
 
-Widget di monitoraggio per Windows 11 con materiale Acrylic/Mica, grafici in tempo reale,
-cinque layout fedeli alla versione classica e un nuovo Hub di controllo — «Banco di misura».
+**Widget di monitoraggio per Windows 11** — sensori in tempo reale, AI e DeepSeek, vetro Acrylic/Mica e un hub di controllo «Banco di misura».
+Riscrittura completa in **Rust + Tauri 2** di HW Widget (la versione classica .NET/WPF resta sul ramo [`main`](https://github.com/renegadeFree/HWWidget/tree/main), tag `v1.2.4`, come storico).
 
-Questa è la riscrittura completa di HW Widget in **Rust + Tauri 2**: sostituisce
-l'implementazione .NET 10/WPF della 2.0.0, che resta nel repository (`src/`, `tests/`,
-`tools/`) solo come storico. L'applicazione pubblicata è `HWWidgetRs.exe` (sorgenti in
-[`rust/`](rust/README.md)).
+[![Versione](https://img.shields.io/badge/versione-2.8.0-4CC2FF)](CHANGELOG.md)
+[![Piattaforma](https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4)](#download-e-installazione)
+[![Stack](https://img.shields.io/badge/Rust%201.92-%C2%B7%20Tauri%202-F74C00)](rust/README.md)
+[![Test](https://img.shields.io/badge/test-82%20passati-2EA043)](docs/REWRITE/06_VERIFICA.md)
 
-- **Ramo**: `fork/hwwidget-next` (la versione classica resta su `main`, tag `v1.2.4`).
-- **Prodotto**: HW Widget Rs 2.8.0 · `HWWidgetRs.exe` · Rust 1.92 + Tauri 2 + WebView2 locale.
-- **Dati**: `%LOCALAPPDATA%\HWWidgetRs`, isolati dalla vecchia HWWidget (override `--data-dir`).
-- **Primo avvio**: se il profilo è nuovo, importa automaticamente i **widget** da
-  `%APPDATA%\HWWidget` (colori, layout, posizioni, scala; sbloccati) e, sempre una sola
-  volta, le **chiavi** della versione classica se il nuovo profilo non ha una chiave
-  DeepSeek valida (`keys.dat`, DPAPI; backup e preferenze esclusi).
-- **Segreti**: `%LOCALAPPDATA%\HWWidgetRs\secrets.dat` (`HWR1` + DPAPI CurrentUser + entropia),
-  nessun backup, mai restituiti alla UI.
-- **Documentazione**: [rust/README.md](rust/README.md) · [piano](docs/REWRITE/00_PIANO.md) ·
-  [architettura](docs/REWRITE/04_ARCHITETTURA.md) · [sicurezza](docs/REWRITE/05_SICUREZZA.md) ·
-  [verifica](docs/REWRITE/06_VERIFICA.md) · [CHANGELOG](CHANGELOG.md).
+[![Scarica l'ultima versione](https://img.shields.io/badge/Scarica-HWWidgetRs.exe-4CC2FF?style=for-the-badge)](https://github.com/renegadeFree/HWWidget/releases/latest)
+[![Release](https://img.shields.io/badge/Release-note%20e%20SHA--256-6B7280?style=for-the-badge)](https://github.com/renegadeFree/HWWidget/releases/latest)
 
-## Download e avvio
+![HW Widget Rs — i due widget sul desktop, angoli arrotondati a 20 px](docs/showcase/hero-widgets.png)
 
-1. Scarica `HWWidgetRs.exe` e `HWWidgetRs.exe.sha256` dalla release e verifica l'hash:
+> I due widget reali: `TUTTO` (CPU, GPU, RAM, disco, rete) e `Deepseek` (saldo, uso, costi, grafico), con il vetro Acrylic e gli angoli arrotondati adattivi di Windhawk/Windows.
+
+---
+
+## Novità 2.8.0 — Angoli arrotondati adattivi
+
+Il pannello del widget ora **segue il raggio di stondatura di Windows/Windhawk**, invece di avere un raggio fisso:
+con il mod [`custom-corner-radius`](https://windhawk.net/mods/custom-corner-radius) a 20 px (come su questo PC) bordo e vetro combaciano — un solo arco, senza il doppio bordo interno.
+
+- **Rilevamento automatico**: l'app legge le impostazioni del mod (processo Windhawk, `userprofile.json`, registro `custom-corner-radius`: `radius`, `smallRadius`, `perCornerRadius`, `excludedPrograms`) e, senza Windhawk, usa i default di Windows (8/4). Ricontrolla ogni 2 s: **quando cambi la stondatura, i widget si aggiornano da soli** senza riavviare.
+- **Per tutti i widget** — Hub → Aspetto → *Angoli dei widget*: **Automatico** (segue Windhawk/Windows) oppure **Personalizzato** 0–40 px, con la riga «Rilevato: Windhawk · raggio 20 px (piccolo 4 px)» e un avviso se il valore non combacia col vetro.
+- **Per un singolo widget** — menu contestuale → **Angoli arrotondati** (Come globale · Arrotondato · Piccolo · Squadrato) oppure Hub → editor → Comportamento → interruttore «Come il globale» + slider 0–40 px.
+- Anche il **sottomenu del menu** (finestra a sé), il campione dell'Hub, il palco dell'editor e le miniature seguono lo stesso raggio.
+
+![Confronto angoli: 20 px automatico (Windhawk), 4 px raggio piccolo, 0 px squadrato](docs/showcase/angoli-confronto.png)
+
+> Zoom ×8 dell'angolo alto-sinistro del widget `Deepseek`: **20 px** (Windhawk, automatico) · **4 px** (raggio piccolo) · **0 px** (squadrato). I tre raggi che il vetro di Windows sa applicare; sopra, i due widget reali a 20 px.
+
+**Limiti**: Windows/DWM sa applicare solo `0`, il raggio piccolo (4 px) o il raggio grande (20 px); un valore personalizzato diverso arrotonda il pannello ma il vetro resta al raggio DWM più vicino (l'Hub avvisa). `perCornerRadius` non è replicato angolo per angolo (si usa il massimo). Solo Windows.
+
+| Menu contestuale → Angoli arrotondati | Hub → Aspetto → Angoli dei widget |
+|:---:|:---:|
+| ![Menu Angoli arrotondati](docs/showcase/menu-angoli.png) | ![Aspetto, angoli](docs/showcase/hub-aspetto.png) |
+
+![Editor widget, sezione Angoli arrotondati](docs/showcase/hub-editor-angoli.png)
+
+> Editor del widget → Comportamento: «Come il globale (20 px)» spento → override solo per questo widget, con anteprima 1:1.
+
+---
+
+## Vetrina — Hub «Banco di misura»
+
+![Hub — Plancia](docs/showcase/hub-plancia.png)
+
+> **Plancia**: letture di sistema in tempo reale, anteprima del widget selezionato, canali (widget visibili/nascosti), stato dei provider AI.
+
+| Editor del widget (palco 1:1) | Aggiungi widget (8 preset con miniature vive) |
+|:---:|:---:|
+| ![Editor widget](docs/showcase/hub-editor.png) | ![Aggiungi widget](docs/showcase/hub-aggiungi.png) |
+
+| AI & provider | Impostazioni |
+|:---:|:---:|
+| ![AI & provider](docs/showcase/hub-ai.png) | ![Impostazioni](docs/showcase/hub-impostazioni.png) |
+
+| Plancia — tema chiaro | Aspetto — tema chiaro |
+|:---:|:---:|
+| ![Plancia chiara](docs/showcase/hub-plancia-chiaro.png) | ![Aspetto chiaro](docs/showcase/hub-aspetto-chiaro.png) |
+
+## Vetrina — widget
+
+| `TUTTO` — pannello con grafici | `Deepseek` — saldo, uso e costi |
+|:---:|:---:|
+| ![Widget TUTTO](docs/showcase/widget-tutto.png) | ![Widget DeepSeek](docs/showcase/widget-deepseek.png) |
+
+- **5 layout**: righe compatte, card per elemento, tessere, pannello a sezioni, pannello con grafici. **8 preset** pronti (TUTTO, CPU+GPU, CPU, GPU, RAM, rete, disco, DeepSeek).
+- **Grafici** Area/Linea/Barre/Scalini, 30 s → 10 min, aggiornamento 0,5/1/2 s, auto-scala; allargando il widget i grafici si dividono lo spazio extra.
+- **Metriche estese** per widget (opzionale): frequenza e watt di CPU/GPU, temperatura e RPM del disco, GB della RAM, link della rete.
+- **Colori personalizzati** per elemento (Pannello/Pannello+grafici), temi chiaro/scuro/sistema, materiali Acrylic sfocato, Mica, Mica Alt, Acrylic DWM o pannello pieno, opacità e scala.
+- **Menu contestuale** (tasto destro, anche in HUD/clic attraverso): Porta in primo piano, Adatta altezza, Blocca posizione e dimensioni, Layout, Grafica, Tema, Posizione, **Angoli arrotondati**, HUD, Apri Hub, Chiudi widget. I sottomenu si aprono in una finestra popup separata accanto al menu.
+- **Movimento**: drag del corpo, ridimensionamento dai bordi/angoli (0–10 px, tutto JS) o dalla maniglia; posizione salvata per monitor + offset; «Tieni sul desktop (Win+D)»; «Sempre in primo piano»; **HUD** con clic attraverso (`Ctrl+Alt+H`).
+
+---
+
+## Funzionalità
+
+| Area | Cosa fa |
+|---|---|
+| **Sensori** | CPU (uso, frequenza, 24 core, **potenza in watt** da PDH `\Energy Meter(*)\Power`), GPU NVIDIA via NVML (uso, VRAM, temperatura, watt, clock), RAM (uso, GB, velocità SMBIOS), disco (lettura/scrittura, **temperatura del disco di sistema**, RPM solo con SMART admin → `n/d`), rete (upload/download, link, interfacce) |
+| **Grafici** | Canvas 2D nativo, stili Area/Linea/Barre/Scalini, 30 s → 10 min, auto-scala, gradiente; serie doppie rete/disco; barre giornaliere DeepSeek |
+| **Angoli arrotondati** | **2.8.0**: rilevamento Windhawk `custom-corner-radius` / Windows, watcher ogni 2 s, automatico o manuale 0–40 px, override per widget (menu, editor), popup e anteprime allineati |
+| **Hub** | «Banco di misura»: **Plancia**, **Widget** (editor con palco 1:1), **Aggiungi**, **Aspetto**, **AI & provider**, **Impostazioni**; tema chiaro/scuro/sistema, accento, scala UI, italiano/inglese |
+| **Widget** | 5 layout, 8 preset, colori, temi, materiali, opacità, scala, metriche estese, menu contestuale con popup del sottomenu, drag/resize JS, altezza automatica/adatta, posizione multi-monitor, topmost, tieni sul desktop, HUD |
+| **AI** | **DeepSeek**: saldo ufficiale + token/uso/costi/giorno con grafico «Consumo»; timeout dedicato 90 s per l'endpoint costi, ultima lettura conservata con avviso «dati non aggiornati · ultimo aggiornamento HH:mm», retry con backoff; **OpenAI/Anthropic**: costi mese/settimana; token dai log locali Codex/Claude; budget per provider; import una-tantum delle chiavi dalla versione classica |
+| **Shell** | Tray (mostra/nascondi, Hub, HUD, esci), doppio clic Hub, hotkey HUD `Ctrl+Alt+H` (fallback `Ctrl+Shift+H`), avvio con Windows, **aggiornamenti automatici firmati** |
+| **Sicurezza** | WebView solo asset locali con CSP; HTTPS fisso nel backend; DPAPI per i segreti; risposte max 4 MB; nessun dump di segreti; aggiornamenti verificati con SHA-256 + firma ECDSA P-256 |
+
+---
+
+## Download e installazione
+
+Serve **Windows 10/11 x64** con **WebView2 Runtime** (già presente su Windows 11). Nessun privilegio amministratore.
+
+1. Scarica l'ultima release da [**Releases → latest**](https://github.com/renegadeFree/HWWidget/releases/latest):
+   - `HWWidgetRs.exe` ([download diretto](https://github.com/renegadeFree/HWWidget/releases/latest/download/HWWidgetRs.exe))
+   - `HWWidgetRs.exe.sha256` per la verifica dell'hash
+   - `update.json` (manifest firmato, usato dall'aggiornamento automatico)
+2. Verifica l'hash (opzionale ma consigliato):
 
    ```powershell
    Get-FileHash .\HWWidgetRs.exe -Algorithm SHA256
    ```
 
-2. Chiudi la vecchia HWWidget (per evitare widget doppi al primo avvio).
-3. Avvia `HWWidgetRs.exe`. Serve Windows 10/11 x64 con WebView2 Runtime (presente su Windows 11).
+3. Avvia `HWWidgetRs.exe`. Dalla 2.2.0 in poi l'app si aggiorna da sola (controllo all'avvio e ogni 6 ore, download, verifica **SHA-256 + firma ECDSA P-256**, riavvio), disattivabile da **Hub → Impostazioni → Aggiornamenti**.
+4. Installazione per-utente opzionale (copia in `%LOCALAPPDATA%\Programs\HWWidgetRs`, collegamento Start, autostart):
 
-Al primo avvio con profilo nuovo i widget della classica presenti in `%APPDATA%\HWWidget`
-vengono importati automaticamente (sbloccati): stessa disposizione sul monitor, stessi
-colori, layout, scala e grafici. Un profilo già esistente non viene mai sovrascritto; per
-riimportare a mano usare `--import-legacy [--force]`. Dalla 2.3.0, una sola volta, se il
-profilo non ha una chiave DeepSeek valida viene importata quella `sk-…` della versione
-classica: il **Saldo** torna visibile senza reinserire nulla. In alternativa (o per
-reimportare) **Hub → AI & provider → «Importa dalla versione classica»**.
+   ```powershell
+   cd rust
+   .\scripts\install.ps1
+   ```
 
-## Cosa c'è nella 2.8.0
+- **Dati**: `%LOCALAPPDATA%\HWWidgetRs` (`widgets/settings*.json`, `preferences.json`, `secrets.dat`), isolati dalla vecchia HWWidget; `--data-dir <cartella>` per un profilo separato.
+- **Segreti**: `secrets.dat` = `HWR1` + DPAPI CurrentUser + entropia; nessun backup, mai restituiti alla UI.
+- **Primo avvio**: se il profilo è nuovo, importa automaticamente i widget da `%APPDATA%\HWWidget` (sbloccati) e, una sola volta, le chiavi della versione classica se il nuovo profilo non ha una chiave DeepSeek valida.
+- **Firma**: il binario non è firmato Authenticode (nessun certificato CA disponibile); l'autenticità è garantita dalla firma di release P-256 verificata dall'updater. Al primo download Windows SmartScreen può chiedere conferma.
+- **Versione classica**: il codice .NET 10/WPF (v1.2.4) resta sul ramo [`main`](https://github.com/renegadeFree/HWWidget/tree/main) come storico.
 
-| Area | Cosa fa |
-|---|---|
-| Sensori | CPU (uso, frequenza, core, **potenza in watt** da PDH `\Energy Meter(*)\Power`), GPU NVIDIA via NVML (uso, VRAM, temp, watt, frequenza), RAM con velocità SMBIOS, disco (**temperatura del disco di sistema** via IOCTL, lettura/scrittura; RPM solo con SMART admin → `n/d`), rete; grafici Area/Linea/Barre/Scalini da 30 s a 10 min |
-| Layout | Righe compatte, Card per elemento, Tessere, Pannello, Pannello + grafici |
-| Fedeltà classica | angoli arrotondati DWM **adattivi**: il pannello segue il raggio di finestra di Windhawk/Windows (20 px con il mod `custom-corner-radius`; rilevato all'avvio e ogni 2 s) o il raggio scelto; Acrylic legacy con tint; nessun bordo quadro; colori personalizzati solo in Pannello/Pannello+grafici; i grafici si dividono lo spazio extra al ridimensionamento (`_extraGraph`); posizione salvata come monitor + offset |
-| Hub | «Banco di misura»: Plancia, Widget (editor con palco 1:1), Aggiungi, Aspetto, AI & provider, Impostazioni; tema chiaro/scuro, accento, scala, lingua IT/EN; **Aspetto → Angoli dei widget**: automatico (segue Windhawk/Windows, es. 20 px) o personalizzato 0–40 px, con rilevamento mostrato e avviso se il valore non combacia col vetro |
-| Widget | drag, ridimensionamento dai bordi/angoli (0–10 px, interamente JS: cursore a freccia e lato/angolo acceso) o dalla maniglia, adatta altezza, menu contestuale con «Blocca posizione e dimensioni», Posizione (sempre in primo piano, tieni sul desktop, reimposta), **Angoli arrotondati** (come globale / arrotondato / piccolo / squadrato; override per widget anche in Hub → editor → Comportamento con slider), tema, materiali, opacità, scala, colori, popup dettagli; **sottomenu del menu in una finestra popup separata accanto al menu** (a destra, o a sinistra se manca spazio), che segue il raggio del widget; **nessun bordo accento di Windows al clic**; **tasto destro attivo anche in HUD/clic attraverso** e **solo sul widget cliccato**; **«Metriche estese» per widget** (GHz e watt di CPU/GPU, temperatura e RPM del disco, GB della RAM, link della rete) allineate a destra nella riga del titolo (dopo la ⓘ) in Pannello/Pannello+grafici e nelle righe negli altri layout |
-| AI | DeepSeek (saldo ufficiale + token/uso/costi/giorno; il grafico «Consumo» si adatta alla dimensione del widget come gli altri grafici), OpenAI/Anthropic costi mese/settimana, token dai log CLI Codex/Claude, budget per provider; import una-tantum delle chiavi della versione classica e pulsante nell'Hub; **lettura DeepSeek robusta**: timeout dedicato di 90 s per l'endpoint `cost` (lento a intermittenza), se un refresh fallisce il widget conserva l'ultima lettura riuscita con l'avviso «dati non aggiornati · ultimo aggiornamento HH:mm», ritenta presto con backoff (20 s, 40 s, …) e non svuota più i dati mostrando solo il saldo |
-| Shell | tray, doppio clic Hub, hotkey HUD `Ctrl+Alt+H` (fallback `Ctrl+Shift+H`), avvio con Windows, click-through/HUD per widget, **aggiornamenti automatici firmati** |
-| Sicurezza | WebView solo asset locali con CSP; HTTPS fisso nel backend; DPAPI; risposte max 4 MB; nessun dump di segreti; aggiornamenti verificati con SHA-256 + firma ECDSA P-256 |
+---
 
-## Aggiornamenti automatici e firma
+## Uso rapido
 
-- **Canale**: GitHub Releases di `renegadeFree/HWWidget`. L'app controlla all'avvio (dopo ~8 s) e ogni 6 ore, scarica `HWWidgetRs.exe` della nuova release, ne verifica **dimensione, SHA-256 e firma ECDSA P-256** e lo installa riavviandosi. Si può disattivare da **Hub → Impostazioni → Aggiornamenti** (preferenza `autoUpdate`, attiva di default) o controllare a mano con **Controlla ora**.
-- **Firma di release**: chiave ECDSA P-256 del progetto; la privata sta in `%USERPROFILE%\.hwwidget\release-key.pem` (fuori dal repository, ACL utente; backup `release-key.backup.pem`), la pubblica è incorporata in `rust/src-tauri/src/update.rs` (fingerprint `48b1f8e74872246a3748177bc5c4a0b14603884889617a2398cce5ce44a39c6d`). Ogni release include `update.json` (manifest firmato) e `HWWidgetRs.exe.sha256`.
-- **Prima installazione**: la 2.1.0 non contiene l'updater, quindi la 2.2.0 va installata una volta (vedi sotto). Dalla 2.2.0 in poi gli aggiornamenti sono automatici.
-- **Firma Authenticode**: non disponibile un certificato CA (l'unico certificato code-signing presente sul PC è scaduto nel 2024): il binario non è firmato Authenticode, la build è autenticata dalla firma di release P-256 verificata dall'updater.
-- **Pubblicare una nuova release**: `rust\build.ps1 -Target all` → `rust\scripts\sign-release.ps1 -Exe dist\HWWidgetRs.exe -Version X.Y.Z -Notes "…"` → commit/tag/push → `rust\scripts\publish-release.ps1 -Version X.Y.Z -NotesFile <note.md>`.
+- **Tray**: clic sinistro mostra/nascondi i widget; doppio clic apre l'Hub; tasto destro = menu (Hub, mostra/nascondi, HUD, esci).
+- **Widget**: tasto destro per il menu contestuale; da sbloccati si trascina il corpo e si ridimensiona da bordi/angoli o maniglia; «Angoli arrotondati» per il singolo widget.
+- **HUD / clic attraverso**: `Ctrl+Alt+H` (o `Ctrl+Shift+H`) inverte tutti i widget; col tasto destro sopra un widget in HUD il menu funziona comunque (solo su quel widget).
+- **Angoli dei widget**: Hub → **Aspetto** → *Angoli dei widget* → **Automatico** (segue Windhawk/Windows) o **Personalizzato** 0–40 px; «Ripristina aspetto» torna ad Automatico. Per il singolo widget: menu contestuale → *Angoli arrotondati*, oppure **Hub → Widget → Comportamento**.
+- **AI**: Hub → **AI & provider** per chiavi, verifica e stato letture; il token d'uso di DeepSeek è manuale (nessuna acquisizione automatica di cookie/token).
+- **CLI**: `HWWidgetRs.exe [--hub] [--data-dir <cartella>]`, `--import-legacy [--legacy-dir <cartella>] [--force]`, `--selftest`, `--version`.
 
-## Build
+---
 
-Serve Windows 10/11 x64 con WebView2 Runtime, Rust 1.92 (toolchain MSVC) e Visual Studio
-Build Tools. In questo ambiente Rust è in `%USERPROFILE%\.cargo\bin`.
+## Limiti dichiarati
 
-```powershell
-cd rust
-.\build.ps1 -Target all      # test + release + selftest → dist\HWWidgetRs.exe + SHA-256
-```
+- **WebView2** è un prerequisito runtime; gli asset UI sono locali con CSP `default-src 'self'` e nessuna rete dal frontend.
+- **Angoli arrotondati**: DWM applica solo `0`, `smallRadius` o `radius`; un valore personalizzato diverso arrotonda solo il pannello (l'Hub avvisa). `perCornerRadius` di Windhawk non è replicato per angolo (si usa il massimo). Se si usa un altro strumento che cambia il raggio in modo non rilevabile, il pannello non lo segue. Solo Windows.
+- **Hardware**: GPU solo NVIDIA via NVML (AMD/Intel → `n/d`); temperatura CPU non disponibile senza sensori kernel (nessun driver aggiuntivo); RPM del disco richiede SMART/ATA con privilegi amministrativi e non esiste per NVMe; il tasso disco somma i volumi.
+- **AI**: le API di uso/costi di DeepSeek sono interne e non ufficiali (possono cambiare); il token di sessione va reincollato quando scade. OpenAI/Anthropic richiedono chiavi con permessi di fatturazione. I costi possono essere conservati «non aggiornati» fino al successo del tentativo successivo (con avviso e orario dell'ultima lettura).
+- **Localizzazione**: italiano e inglese per le nuove superfici (le altre lingue storiche non sono tradotte in questa iterazione).
+- **Aggiornamenti**: la 2.2.0 va installata manualmente una volta (le versioni precedenti non hanno l'updater); dalla 2.2.0 in poi gli aggiornamenti automatici funzionano. Nessun installer MSI.
+- **Firma**: nessuna firma Authenticode (manca un certificato CA); la fiducia è nella firma di release P-256. La chiave privata di firma non è nel repository.
 
-Comandi utili: `-Target check|test|build|selftest`. Dettagli e note sul pinning di Rust 1.92
-in [rust/README.md](rust/README.md).
+Dettagli e misure complete in [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
 
-### Installazione per-utente
+---
+
+## Sviluppo
+
+Serve Windows 10/11 x64 con WebView2 Runtime, Rust 1.92 (toolchain MSVC) e Visual Studio Build Tools.
 
 ```powershell
 cd rust
-.\scripts\install.ps1     # copia in %LOCALAPPDATA%\Programs\HWWidgetRs, collegamento Start, autostart, avvia
+.\build.ps1 -Target check      # cargo check
+.\build.ps1 -Target test       # 82 test unitari offline
+.\build.ps1 -Target all        # test + release + selftest → dist\HWWidgetRs.exe + SHA-256
+.\build.ps1 -Target selftest   # 13 controlli offline dell'eseguibile
 ```
 
-L'installer non richiede privilegi admin, non tocca i dati in `%LOCALAPPDATA%\HWWidgetRs` e aggiorna l'autostart (`HKCU\...\Run\HWWidgetRs`) al nuovo percorso. Opzioni: `-NoShortcut`, `-NoAutostart`, `-NoLaunch`, `-InstallDir`.
-
-## Uso
-
-```text
-HWWidgetRs.exe [--hub] [--data-dir <cartella>]
-HWWidgetRs.exe --import-legacy [--legacy-dir <cartella>] [--force] [--data-dir <cartella>]
-HWWidgetRs.exe --selftest
-HWWidgetRs.exe --version
-```
-
-- Avvio normale: tray + widget configurati. Clic sinistro sul tray: mostra/nascondi; doppio clic: Hub; tasto destro: menu (Hub, mostra/nascondi, HUD, esci).
-- `--hub` apre l'Hub (anche nell'istanza già attiva tramite single-instance).
-- `--import-legacy` importa **solo i widget** da `%APPDATA%\HWWidget` (sbloccati); non copia chiavi, backup o profili. `--force` sovrascrive. Le chiavi sono gestite dalla migrazione una-tantum e dal pulsante nell'Hub.
-- `--data-dir` isola dati e istanza (utile per profili separati e test).
-- `--selftest` esegue 13 controlli offline in una cartella temporanea rimossa al termine.
-- HUD/clic attraverso: lo stato vive in ogni widget (`clickThrough`), come nella classica. `Ctrl+Alt+H` (o `Ctrl+Shift+H`) inverte tutti i widget aperti; il tray imposta tutti; il menu contestuale del widget toggla solo quel widget. **Con HUD attivo il tasto destro apre comunque il menu del widget** (l'hook globale lo rileva solo se il widget è visibile in quel punto, sospende il clic attraverso per il tempo del menu e lo ripristina alla chiusura; un clic fuori dal widget chiude il menu).
-
-## Note, differenze e limiti dichiarati
-
-- **WebView2** è un prerequisito runtime (presente su Windows 11); gli asset UI sono locali, con CSP `default-src 'self'` e nessuna rete dal frontend.
-- **Segreti**: nuovo formato `HWR1`; dalla 2.3.0 le chiavi della versione classica si importano una sola volta all'avvio se il nuovo profilo non ha una chiave DeepSeek `sk-` valida, oppure su richiesta da **Hub → AI & provider** («Importa dalla versione classica»). Una chiave nuova valida non viene mai sovrascritta; il token di utilizzo attuale resta; il file classico non viene modificato.
-- **Widget e menu**: i widget usano `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` e non hanno più i bit di cornice (`WS_CAPTION`/`WS_THICKFRAME`/`WS_SYSMENU`/…): un clic non fa comparire il bordo accento di Windows. Il menu contestuale si apre col tasto destro (voci: Porta in primo piano, Adatta altezza, Blocca posizione e dimensioni, Layout, Grafica, Tema, Posizione, HUD, Apri Hub, Chiudi widget) e si usa col mouse; `Esc`/tastiera non raggiungono la finestra del widget (l'Hub resta una finestra normale). I sottomenu (Layout, Grafica, Tema, Posizione) si aprono in una **finestra popup separata** (`widget-submenu`, `ui/submenu.html` + `submenu.js`), trasparente, senza cornice e sempre in primo piano, ancorata al bordo del menu: a destra se c'è spazio nell'area di lavoro, altrimenti a sinistra, con clamp ai bordi; è una sola finestra riusata, si chiude con la scelta, un clic fuori, `Esc` (quando ha il focus) o quando il menu si chiude. Il widget resta proprietario delle azioni (il popup manda solo l'indice scelto). I widget nascono **sbloccati** (anche quelli importati dalla classica); da sbloccati il resize dai bordi/angoli è gestito interamente dal JS (0–10 px; il puntatore mostra la freccia di ridimensionamento e il lato/angolo si accende) e dalla maniglia in basso a destra; il corpo si trascina. Non c'è più la cornice nativa Tauri (la finestra è sempre non ridimensionabile a livello di sistema).
-- **Bordo accento (risolto nella 2.6.0)**: il bordo che Windows disegnava attorno al widget cliccato (arancione su questo PC) era legato ai bit di cornice della finestra: `native_win::set_widget_styles` li rimuove al momento della creazione e a ogni riapplicazione dello stile; il clic resta gestito normalmente e il widget non mostra più il bordo. Anche il popup del sottomenu nasce senza cornice e non mostra il bordo.
-- **Angoli arrotondati (2.8.0)**: il raggio della finestra lo decide Windows/DWM e, se installato, il mod Windhawk `custom-corner-radius` (qui `radius` 20 px, `smallRadius` 4 px; senza Windhawk Windows usa 8/4). L'app **legge** (non modifica) le impostazioni del mod: processo `windhawk.exe`, `%ProgramData%\Windhawk\userprofile.json` e registro `HKLM\SOFTWARE\Windhawk\Engine\Mods\custom-corner-radius\Settings`; ricontrolla ogni 2 s e aggiorna da sola widget, popup e anteprime quando la stondatura cambia (nessun riavvio). Il pannello CSS usa lo stesso raggio del vetro (`--wv-radius`): con il raggio giusto si vede un solo arco, senza il doppio bordo interno che c'era con il pannello fisso a 12 px. **Globale**: Hub → Aspetto → «Angoli dei widget» (Automatico, oppure Personalizzato 0–40 px; «Ripristina aspetto» torna ad Automatico). **Per widget**: menu contestuale → «Angoli arrotondati» (Come globale, Arrotondato N px, Piccolo N px, Squadrato 0 px) oppure Hub → editor → Comportamento → «Angoli arrotondati» (interruttore «Come il globale» + slider). **Limiti**: DWM sa fare solo 0, il raggio piccolo o il raggio grande; un valore personalizzato diverso da questi arrotonda il pannello ma non può cambiare la silhouette del vetro (che resta al raggio DWM più vicino) e l'Hub lo segnala con un avviso. `perCornerRadius` di Windhawk non è replicato angolo per angolo (si usa il massimo); `SetWindowRgn` non ritaglia la composizione WebView2; la funzione è solo Windows.
-- **Menu in HUD**: un hook globale del mouse (`WH_MOUSE_LL`, `hud_menu.rs`) intercetta il solo tasto destro sopra i widget in clic attraverso visibili (controllo di z-order: se il widget è coperto da un'altra finestra, il clic resta all'altra finestra). Il tasto destro viene soppresso per la finestra sottostante; il clic attraverso del widget è sospeso solo mentre il menu è aperto (la configurazione `clickThrough` non cambia) e ripristinato alla scelta di una voce, a un clic fuori o al cambio HUD/chiusura. Il menu si apre **solo sul widget cliccato** (eventi `emit_to` mirati + listener sul target `WebviewWindow`). Un clic sul popup del sottomenu non è considerato «fuori dal menu»: lo gestisce il popup. Nessun altro evento del mouse viene bloccato o registrato. Il menu si usa col mouse (l'hook non gestisce la tastiera; `Esc` funziona quando il popup del sottomenu ha il focus).
-- **DeepSeek**: il grafico giornaliero «Consumo» si divide lo spazio extra (`--wv-extra`) e il widget non lascia più la fascia vuota in fondo (l'ultima sezione e la scheda del grafico non aggiungono margini finali: a 316×456 il grafico cresce fino a 434/434 px). Allungando il widget il grafico cresce fino a riempire l'altezza; allargandolo il contenuto scala con la larghezza e, se serve, si riduce con il `fit`. **Robustezza (2.7.0)**: l'endpoint `platform.deepseek.com/api/v0/usage/cost` può impiegare 20–40 s (misurati 21–39 s) mentre `amount` e il saldo restano rapidi; il timeout unico di 20 s faceva fallire periodicamente il refresh e lo snapshot veniva ricreato senza uso (solo saldo). Ora `amount` e `cost` hanno un timeout dedicato di 90 s; se un refresh fallisce (timeout, rete, HTTP) il backend **conserva l'ultima lettura d'uso riuscita** (`usageStale=true`, `usageFetchedUtc`) e il widget la mostra con l'avviso «dati non aggiornati · ultimo aggiornamento HH:mm» (insieme al motivo, es. «timeout della richiesta (90 s)» o «token di utilizzo non valido o scaduto»); il saldo continua ad aggiornarsi. Dopo un errore transitorio il prossimo tentativo non aspetta l'intervallo pieno: backoff 20 s, 40 s, 80 s, 160 s, 320 s, 640 s fino all'intervallo configurato (`aiRefreshMinutes`); gli errori di credenziali (token scaduto/non valido, API key non valida) non fanno retry rapido e restano segnalati finché il token non viene reincollato in Hub → AI & provider (che salva e forza subito un refresh). Resta il limite noto delle API interne DeepSeek (usage) non ufficiali e del token di sessione incollato a mano (se scade va ripreso da platform.deepseek.com; l'app non acquisisce token/cookie automaticamente).
-- **Metriche estese (riferimento Argus 0.10.1)**: `showSecondary` è l'interruttore per widget («Metriche estese» in Hub → editor → Comportamento, default attivo). In Pannello/Pannello+grafici i valori extra sono nella riga del titolo **allineati a destra** (partono dal bordo destro della riga, dopo la ⓘ), senza righe o grafici aggiuntivi; in Righe/Card/Tessere sono nelle righe/tessere. **Limiti**: temperatura CPU non disponibile senza sensori kernel (Argus usa il driver PawnIO); RPM richiede SMART/ATA con privilegi amministrativi (in Argus è nel servizio privilegiato/dettagli disco) e non esiste per gli SSD NVMe → `disk.rpm` è `null`, la UI mostra «RPM n/d» con suggerimento. La temperatura disco è quella del disco fisico del volume di sistema (es. `C:`); gli altri dischi non sono mostrati. Nessun codice AGPL di Argus è stato copiato: solo elenco metriche e approccio.
-- **`keepOnDesktop`/Win+D** è applicato: con «Tieni sul desktop (Win+D)» il widget resta visibile sopra il desktop quando si preme Win+D (owner = shell del desktop, come la classica). Posizione (monitor + offset area di lavoro) e dimensioni sono persistenti; il ripristino multi-monitor è verificato.
-- **GPU**: solo NVIDIA via NVML; su AMD/Intel la sezione GPU mostra `n/d`.
-- **Disco**: il tasso somma i volumi (possibile doppio conteggio su partizioni dello stesso disco); temperatura e RPM si riferiscono al disco fisico del volume di sistema.
-- **Aggiornamenti**: attivi e firmati (vedi sopra); gli aggiornamenti automatici richiedono la 2.2.0 o successive già installate. Nessun installer MSI: l'installazione per-utente è lo script `install.ps1`; si distribuisce l'eseguibile.
-- **Firma**: binario non firmato Authenticode (certificato CA non disponibile); autenticità garantita dalla firma di release P-256.
-- **Localizzazione**: IT/EN per le nuove superfici; le altre lingue storiche non sono tradotte in questa iterazione.
-
-## Sicurezza
-
-- Chiavi e token stanno solo in `secrets.dat` (DPAPI CurrentUser + entropia); nessun `.bak`, nessuna copia in chiaro, mai restituiti al frontend (solo flag di presenza).
-- La WebView2 renderizza **solo** asset locali (`rust/ui/`); tutte le richieste di rete sono nel backend Rust verso endpoint fissi HTTPS, senza redirect automatici.
-- `--import-legacy` e l'auto-import al primo avvio copiano solo i JSON dei widget; le chiavi classiche si leggono solo per la migrazione una-tantum o su richiesta esplicita (DeepSeek, token di utilizzo, OpenAI, Anthropic), il file classico non viene mai modificato e gli altri file della vecchia app non vengono toccati.
-- Limite dichiarato: DPAPI e ACL non isolano da malware che gira nello stesso account. Dettagli e rischi residui in [SECURITY.md](SECURITY.md) e [docs/REWRITE/05_SICUREZZA.md](docs/REWRITE/05_SICUREZZA.md).
-
-## Struttura
+Per pubblicare una release: `build.ps1 -Target all` → `scripts\sign-release.ps1 -Exe dist\HWWidgetRs.exe -Version X.Y.Z -Notes "…"` → commit/tag/push → `scripts\publish-release.ps1 -Version X.Y.Z -NotesFile <note.md>`.
 
 ```text
 rust/                     applicazione 2.8.0 (Rust + Tauri 2)
-  src-tauri/              backend Rust (sensori, AI, store, finestre, DWM, selftest)
-  ui/                     Hub «Banco di misura» + widget + renderer condiviso
-  build.ps1               check / test / build / selftest / dist
-  dist/HWWidgetRs.exe     artefatto di release (+ .sha256)
+  src-tauri/src/          backend: sensori, AI, store, finestre, DWM, corners, updater, selftest
+  ui/                     Hub «Banco di misura» + widget + renderer condiviso + shared/corners.js
+  scripts/                build, firma, pubblicazione release, installazione per-utente
 docs/REWRITE/             piano, specifica, design Hub, contratto, architettura, sicurezza, verifica
+docs/REWRITE/screenshots/ evidenze delle versioni (inclusi gli screenshot 2.8.0)
+docs/showcase/            immagini della vetrina (README e release)
 src/, tests/, tools/      implementazione .NET 10 della 2.0.0, conservata come storico
 ```
 
+- **Percorso della stondatura**: `corners.rs` (rilevamento, raggio effettivo, watcher) → `windows.rs` (preferenza DWM) → `native_win.rs` (`DWMWA_WINDOW_CORNER_PREFERENCE`); lato UI `ui/shared/corners.js` (stessa regola: override → globale → rilevato), `widget.js`/`widget.css` (`--wv-radius`), `submenu.js`, `hub.js`.
+- **Dati e confini**: `store.rs` (JSON atomico + `.bak`), `secrets.rs` (DPAPI), `state.rs` (stato condiviso), `ai/` (HTTP fisso HTTPS, DeepSeek/OpenAI/Anthropic/CLI), `update.rs` (firma ECDSA P-256, SHA-256, stage-swap).
+
+---
+
 ## Documentazione
 
+- [CHANGELOG.md](CHANGELOG.md) — novità e correzioni di ogni versione.
 - [rust/README.md](rust/README.md) — funzionalità, build, uso, struttura e limiti dell'app Rust.
 - [docs/REWRITE/00_PIANO.md](docs/REWRITE/00_PIANO.md) — analisi, scelte, piano e criteri di accettazione.
+- [docs/REWRITE/01_SPEC_FUNZIONALE.md](docs/REWRITE/01_SPEC_FUNZIONALE.md) — specifica funzionale.
+- [docs/REWRITE/02_DESIGN_HUB.md](docs/REWRITE/02_DESIGN_HUB.md) — design dell'Hub.
+- [docs/REWRITE/03_CONTRATTO_TECNICO.md](docs/REWRITE/03_CONTRATTO_TECNICO.md) — comandi Tauri, eventi, forme JSON.
 - [docs/REWRITE/04_ARCHITETTURA.md](docs/REWRITE/04_ARCHITETTURA.md) — moduli, flussi, scelte tecniche.
 - [docs/REWRITE/05_SICUREZZA.md](docs/REWRITE/05_SICUREZZA.md) — modello di minaccia, controlli, rischi residui.
 - [docs/REWRITE/06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md) — test, misure, screenshot e limiti delle prove.
-- [CHANGELOG.md](CHANGELOG.md) — modifiche del fork.
