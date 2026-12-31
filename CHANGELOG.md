@@ -73,7 +73,20 @@
   la modifica del Windhawk reale (20 → altro valore) va verificata quando l'utente cambia
   la stondatura. I valori personalizzati diversi da 0/4/20 sono verificati solo come
   pannello CSS + preferenza DWM (mismatch voluto e segnalato).
-- <verifica reale 2.8.0 — da completare>
+- **Aggiornamento reale 2.7.0 → 2.8.0 (GitHub) e profilo reale 2.8.0**: la 2.7.0
+  installata (`ea68e255…`, 5.306.880 byte) avviata sul profilo reale; dopo ~140 s di
+  monitoraggio l'exe era ancora 2.7.0, poi (riavvio con CDP temporaneo per ispezionare
+  lo stato) entro ~16 s l'app risulta **2.8.0** con exe installato `39c0f5dc…`
+  (5.327.872 byte) e `HWWidgetRs.old.exe` assente. Profilo reale: `main` 326×998
+  `locked=true` `clickThrough=false` `panelgraph` offset (17,16); `w4` 322×450
+  `locked=true` `clickThrough=false` `panelgraph` offset (357,18); `w2/w3/w5` chiusi;
+  `bootstrap.version="2.8.0"`, `cornerProfile={radius:20, smallRadius:4,
+  source:"windhawk"}`, `prefs.widgetCornerRadius=-1`, `widgets[].cornerRadius=null`;
+  entrambi i widget reali con `--wv-radius: 20px`, `border-radius: 20px` e DWM attr 33
+  = 2 (ROUND). Catture dal profilo reale: `widget-angoli-20-reale.png` (i due widget
+  reali con angoli puliti a 20 px), `hub-aspetto-angoli-reale.png` (Hub → Aspetto →
+  «Angoli dei widget»: «Automatico (20 px)», «Rilevato: Windhawk · raggio 20 px
+  (piccolo 4 px)», footer `v2.8.0`).
 - Dettagli in [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
 
 ## 2.7.0 — 30 dicembre 2026
