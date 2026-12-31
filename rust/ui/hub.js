@@ -9,6 +9,15 @@ import {
 } from './shared/format.js';
 import { drawSpark } from './shared/charts.js';
 import { createWidgetView } from './shared/widget-renderer.js';
+import {
+  effectiveCornerRadius,
+  normalizeCornerProfile,
+  normalizeGlobalCorner,
+  isCleanCorner,
+  dwmCornerRadius,
+  normalizeWidgetCorner,
+  CORNER_MAX,
+} from './shared/corners.js';
 
 /* ----------------------------------------------------------------------------
  * 1. Bridge Tauri
@@ -66,7 +75,7 @@ const SWATCHES = [
   { hex: '#FF7AC6', it: 'Rosa', en: 'Pink' },
   { hex: '#B0B6BF', it: 'Grigio', en: 'Grey' },
 ];
-const DEFAULT_APPEARANCE = { theme: 'dark', accent: '#4CC2FF', defaultBackdrop: 'blur', defaultPanelOpacity: 0.45, uiScale: 1, reduceMotion: false };
+const DEFAULT_APPEARANCE = { theme: 'dark', accent: '#4CC2FF', defaultBackdrop: 'blur', defaultPanelOpacity: 0.45, uiScale: 1, reduceMotion: false, widgetCornerRadius: -1 };
 const DEFAULT_PREFS = {
   language: 'it', aiRefreshMinutes: 15, autoUpdate: true, autostart: false,
   hudHotkey: 'Ctrl+Alt+H', reduceMotion: false, theme: 'dark', accent: '#4CC2FF',
@@ -310,6 +319,7 @@ const state = {
   addPreviews: [],
   sampleView: null,
   sampleConfig: null,
+  cornerProfile: { radius: 8, smallRadius: 4, source: 'windows' },
   prefsSave: 'saved',
   widgetSave: new Map(),       // id -> 'saved' | 'saving' | 'error'
   openSections: new Map(),     // widgetId -> Set(section)
@@ -413,6 +423,7 @@ function normalizePrefs(p) {
   d.uiScale = [0.9, 1, 1.1, 1.25].includes(Number(d.uiScale)) ? Number(d.uiScale) : 1;
   d.defaultBackdrop = ['blur', 'mica', 'micaalt', 'acrylic', 'none'].includes(d.defaultBackdrop) ? d.defaultBackdrop : 'blur';
   d.defaultPanelOpacity = clamp(Number.isFinite(Number(d.defaultPanelOpacity)) ? Number(d.defaultPanelOpacity) : 0.45, 0.3, 1);
+  d.widgetCornerRadius = normalizeGlobalCorner(d.widgetCornerRadius);
   d.reduceMotion = !!d.reduceMotion;
   d.autoUpdate = d.autoUpdate !== false;
   d.autostart = !!d.autostart;
@@ -1496,6 +1507,7 @@ async function registerEvents() {
     ['widgets-changed', (p) => onWidgetsChanged(p)],
     ['widget-config', (p) => onWidgetConfig(p)],
     ['preferences-changed', (p) => onPreferencesChanged(p)],
+    ['corner-profile-changed', (p) => onCornerProfileChanged(p)],
     ['secrets-changed', (p) => onSecretsChanged(p)],
     ['update-status', (p) => onUpdateStatus(p)],
     ['toast', (p) => { if (p && p.message) showToast(String(p.message), { kind: p.kind || 'info' }); }],
@@ -1528,6 +1540,7 @@ function applyBootstrap(data) {
   state.autostart = !!d.autostart;
   state.updatesEnabled = d.updatesEnabled !== false;
   state.update = normalizeUpdate(d.update);
+  state.cornerProfile = normalizeCornerProfile(d.cornerProfile);
   state.prefs.autostart = state.autostart;
   restoreSelected();
   setText($('#railVersion'), state.version ? `v${state.version}` : 'v—');
@@ -1887,6 +1900,7 @@ function mountStageViewFor(w) {
     try { view.destroy(); } catch { /* */ }
     return;
   }
+  applyCornerToView(view, w);
   if (state.route.name === 'widget') { state.editorStageView = view; state.editorStageId = w.id; }
   else { state.stageView = view; state.stageWidgetId = w.id; }
   el.dataset.mountedId = w.id;
@@ -2351,6 +2365,12 @@ Object.assign(STR, {
   'editor.beh.monitor': ['Monitor', 'Monitor'],
   'editor.beh.monitorHelp': ['Il widget si apre sul monitor principale; la posizione si regola trascinando la finestra.', 'The widget opens on the primary monitor; drag the window to reposition it.'],
   'editor.beh.monitorMain': ['Principale', 'Primary'],
+  'editor.beh.corner': ['Angoli arrotondati', 'Rounded corners'],
+  'editor.beh.cornerGlobal': ['Come il globale ({radius} px)', 'Same as global ({radius} px)'],
+  'editor.beh.cornerGlobalHelp': ['Segue Hub → Aspetto e la stondatura rilevata ({detected}). Spegnilo per scegliere un raggio solo per questo widget.', 'Follows Hub → Appearance and the detected rounding ({detected}). Turn it off to choose a radius for this widget only.'],
+  'editor.beh.cornerRadius': ['Raggio angoli', 'Corner radius'],
+  'editor.beh.cornerHelp': ['0 = squadrato, {small} = piccolo, {big} = arrotondato: il bordo combacia con il vetro di Windows. Il raggio della finestra lo decide Windhawk/Windows; altri valori arrotondano solo il pannello.', '0 = square, {small} = small, {big} = rounded: the border matches the Windows glass. The window radius is decided by Windhawk/Windows; other values only round the panel.'],
+  'editor.beh.cornerWarn': ['A {value} px il pannello si arrotonda a {value} px, ma il vetro resta a {dwm} px: per un bordo pulito usa {big}, {small} o 0 px.', 'At {value} px the panel rounds to {value} px, but the glass stays at {dwm} px: for a clean border use {big}, {small} or 0 px.'],
   'editor.foot.close': ['Chiudi widget', 'Close widget'],
   'editor.foot.reopen': ['Riapri widget', 'Reopen widget'],
   'editor.foot.closeNote': ['La configurazione resta salvata: potrai riaprirlo da Impostazioni → Manutenzione o dalla Plancia.', 'The configuration stays saved: reopen it from Settings → Maintenance or from the Overview.'],
@@ -2521,6 +2541,59 @@ function switchRowHtml(key, checked, label, help) {
     <button type="button" class="switch" role="switch" aria-checked="${checked}" data-action="beh-toggle" data-key="${key}" aria-label="${esc(label)}"></button>
   </label>`;
 }
+
+/* Angoli: helper condivisi tra editor widget e Aspetto (stessa regola del backend). */
+function cornerProfileNow() {
+  return normalizeCornerProfile(state.cornerProfile);
+}
+function cornerSourceName(profile) {
+  return normalizeCornerProfile(profile).source === 'windhawk' ? 'Windhawk' : 'Windows';
+}
+function cornerDetectedShort(profile) {
+  const p = normalizeCornerProfile(profile);
+  return `${cornerSourceName(p)} · ${p.radius} px`;
+}
+function cornerDetectedText(profile) {
+  const p = normalizeCornerProfile(profile);
+  return t('corners.detected', { source: cornerSourceName(p), radius: p.radius, small: p.smallRadius });
+}
+function cornerGlobalEffective() {
+  return Math.round(effectiveCornerRadius(null, state.prefs.widgetCornerRadius, cornerProfileNow()));
+}
+function cornerOwnValue(w) {
+  return normalizeWidgetCorner(w ? w.cornerRadius : null);
+}
+function cornerWarnText(value, profile) {
+  const p = normalizeCornerProfile(profile);
+  const v = Math.round(Number(value));
+  return t('corners.warn', {
+    value: v,
+    big: Math.round(p.radius),
+    small: Math.round(p.smallRadius),
+    dwm: Math.round(dwmCornerRadius(v, p)),
+  });
+}
+function cornerEditorHtml(w) {
+  const profile = cornerProfileNow();
+  const own = cornerOwnValue(w);
+  const globalEff = cornerGlobalEffective();
+  const big = Math.round(profile.radius);
+  const small = Math.round(profile.smallRadius);
+  const val = own === null ? globalEff : own;
+  const clean = own === null || isCleanCorner(val, profile);
+  return `<div class="field" id="edCornerField">
+    <div class="field-label">${esc(t('editor.beh.corner'))}</div>
+    <label class="switch-row">
+      <span class="switch-text"><span class="switch-label">${esc(t('editor.beh.cornerGlobal', { radius: globalEff }))}</span><span class="switch-help">${esc(t('editor.beh.cornerGlobalHelp', { detected: cornerDetectedShort(profile) }))}</span></span>
+      <button type="button" class="switch" role="switch" aria-checked="${own === null}" data-action="beh-corner-global" aria-label="${esc(t('editor.beh.corner'))}"></button>
+    </label>
+    <div class="field" id="edCornerCustom"${own === null ? ' hidden' : ''}>
+      ${sliderFieldHtml({ id: 'edCornerRadius', label: t('editor.beh.cornerRadius'), min: 0, max: CORNER_MAX, step: 1, value: val, display: `${val} px` })}
+      <p class="field-help" id="edCornerHelp">${esc(t('editor.beh.cornerHelp', { big, small }))}</p>
+      <p class="field-help" id="edCornerWarn"${clean ? ' hidden' : ''}>${esc(cornerWarnText(val, profile))}</p>
+    </div>
+  </div>`;
+}
 function behaviorSectionHtml(w) {
   const hotkey = state.prefs.hudHotkey || 'Ctrl+Alt+H';
   return `
@@ -2530,6 +2603,7 @@ function behaviorSectionHtml(w) {
     ${switchRowHtml('clickThrough', !!w.clickThrough, t('editor.beh.clickThrough'), t('editor.beh.clickThroughHelp', { hotkey }))}
     ${switchRowHtml('softwareRender', !!w.softwareRender, t('editor.beh.softwareRender'), t('editor.beh.softwareRenderHelp'))}
     ${switchRowHtml('showSecondary', w.showSecondary !== false, t('editor.beh.showSecondary'), t('editor.beh.showSecondaryHelp'))}
+    ${cornerEditorHtml(w)}
     <div class="field">
       <div class="info-row"><span class="info-label">${esc(t('editor.beh.monitor'))}</span><span class="info-val mono">${esc(w.monitor || t('editor.beh.monitorMain'))}</span></div>
       <p class="field-help">${esc(t('editor.beh.monitorHelp'))}</p>
@@ -2682,6 +2756,7 @@ function applyEditorPreviewConfig(w, { crossfade = false, layoutChanged = false 
       remountStageView();
       return;
     }
+    applyCornerToView(view, w);
     if (crossfade || layoutChanged) {
       const poz = $('#stagePozzetto');
       if (poz) {
@@ -2834,6 +2909,56 @@ function editorToggleBehavior(key, el) {
   if (!allowed.includes(key)) return;
   w[key] = !w[key];
   if (el) el.setAttribute('aria-checked', String(!!w[key]));
+  queueWidgetSave(w.id, { immediate: true });
+  onEditorConfigChanged({ preview: true });
+}
+
+/** Aggiorna i controlli degli angoli dell'editor (etichette, slider, avviso) senza ridisegnare. */
+function refreshCornerEditor() {
+  const w = currentEditorWidget();
+  if (!w) return;
+  const btn = $('[data-action="beh-corner-global"]');
+  const custom = $('#edCornerCustom');
+  if (!btn || !custom) return;
+  const profile = cornerProfileNow();
+  const own = cornerOwnValue(w);
+  const globalEff = cornerGlobalEffective();
+  const row = btn.closest('.switch-row');
+  const label = row ? row.querySelector('.switch-label') : null;
+  const help = row ? row.querySelector('.switch-help') : null;
+  if (label) setText(label, t('editor.beh.cornerGlobal', { radius: globalEff }));
+  if (help) setText(help, t('editor.beh.cornerGlobalHelp', { detected: cornerDetectedShort(profile) }));
+  btn.setAttribute('aria-checked', String(own === null));
+  custom.hidden = own === null;
+  const val = own === null ? globalEff : own;
+  const big = Math.round(profile.radius);
+  const small = Math.round(profile.smallRadius);
+  const slider = $('#edCornerRadius');
+  if (slider) {
+    slider.value = String(val);
+    slider.style.setProperty('--val', pctOf(val, 0, CORNER_MAX) + '%');
+  }
+  setText($('#edCornerRadiusVal'), `${val} px`);
+  const chelp = $('#edCornerHelp');
+  if (chelp) setText(chelp, t('editor.beh.cornerHelp', { big, small }));
+  const warn = $('#edCornerWarn');
+  if (warn) {
+    const clean = own === null || isCleanCorner(val, profile);
+    warn.hidden = clean;
+    if (!clean) setText(warn, cornerWarnText(val, profile));
+  }
+}
+
+/** Interruttore "Come il globale": spento → il widget parte dal raggio globale e
+ *  diventa un override; acceso → torna a seguire il globale. */
+function editorToggleCornerGlobal(el) {
+  const w = currentEditorWidget();
+  if (!w) return;
+  const own = cornerOwnValue(w);
+  const nextGlobal = own !== null;
+  w.cornerRadius = nextGlobal ? null : cornerGlobalEffective();
+  if (el) el.setAttribute('aria-checked', String(nextGlobal));
+  refreshCornerEditor();
   queueWidgetSave(w.id, { immediate: true });
   onEditorConfigChanged({ preview: true });
 }
@@ -3168,6 +3293,20 @@ function initEditor() {
   bindScaleSlider('edTextScale', 'textScale', 0.6, 2.2);
   bindScaleSlider('edRowScale', 'rowScale', 0.6, 3);
 
+  // --- Angoli del widget: slider attivo solo con override (interruttore "Come il globale").
+  const cornerSlider = $('#edCornerRadius');
+  if (cornerSlider) {
+    cornerSlider.addEventListener('input', () => {
+      const cur = currentEditorWidget();
+      if (!cur) return;
+      const v = Math.round(clamp(Number(cornerSlider.value), 0, CORNER_MAX));
+      cur.cornerRadius = v;
+      refreshCornerEditor();
+      queueWidgetSave(cur.id);
+      onEditorConfigChanged({ preview: true });
+    });
+  }
+
   // --- Dimensioni: width/height con validazione inline
   const bindDim = (inputId, cfgKey, min, max, showErr) => {
     const input = $('#' + inputId);
@@ -3417,6 +3556,7 @@ function mountAddPreviews() {
       state.addPreviews.push({ key, view: null, host, config: cfg });
       continue;
     }
+    applyCornerToView(view, cfg);
     const entry = { key, view, host, config: cfg };
     state.addPreviews.push(entry);
   }
@@ -3528,8 +3668,17 @@ function initAggiungi() {
  * 20. Aspetto
  * ========================================================================== */
 Object.assign(STR, {
+  'corners.detected': ['Rilevato: {source} · raggio {radius} px (piccolo {small} px)', 'Detected: {source} · radius {radius} px (small {small} px)'],
+  'corners.auto': ['Automatico ({radius} px)', 'Automatic ({radius} px)'],
+  'corners.manual': ['Personalizzato', 'Custom'],
+  'corners.global': ['Angoli dei widget', 'Widget corners'],
+  'corners.globalHelp': ['Per tutti i widget senza override. “Automatico” segue Windhawk/Windows e si aggiorna quando cambi la stondatura; “Personalizzato” fissa il raggio del pannello.', 'For every widget without an override. “Automatic” follows Windhawk/Windows and updates when you change the rounding; “Custom” fixes the panel radius.'],
+  'corners.radius': ['Raggio angoli', 'Corner radius'],
+  'corners.radiusHelp': ['In pixel. Il bordo combacia col vetro a {big}, {small} o 0 px; altri valori arrotondano solo il pannello (il vetro resta al raggio DWM più vicino).', 'In pixels. The border matches the glass at {big}, {small} or 0 px; other values only round the panel (the glass stays at the nearest DWM radius).'],
+  'corners.warn': ['Il bordo combacia col vetro a {big} px, {small} px o 0 px; a {value} px il pannello si arrotonda a {value} px mentre il vetro resta a {dwm} px.', 'The border matches the glass at {big} px, {small} px or 0 px; at {value} px the panel rounds to {value} px while the glass stays at {dwm} px.'],
+  'corners.clean': ['Bordo allineato al vetro di Windows ({radius} px).', 'Border aligned with the Windows glass ({radius} px).'],
   'aspect.title': ['Aspetto', 'Appearance'],
-  'aspect.subtitle': ['Tema, accento, materiali e scala del Hub; i valori predefiniti valgono per i nuovi widget.', 'Hub theme, accent, materials and scale; defaults apply to new widgets.'],
+  'aspect.subtitle': ['Tema, accento, materiali, angoli e scala del Hub; i valori predefiniti valgono per i nuovi widget.', 'Hub theme, accent, materials, corners and scale; defaults apply to new widgets.'],
   'aspect.theme': ['Tema', 'Theme'],
   'aspect.themeHelp': ['Aspetto del Hub. Il campione mostra lo stesso tema sul widget; ogni widget può comunque avere il proprio.', 'Hub appearance. The sample previews the same theme on the widget; each widget can still keep its own.'],
   'aspect.accent': ['Accento', 'Accent'],
@@ -3546,9 +3695,9 @@ Object.assign(STR, {
   'aspect.motionFollow': ['Segui Windows', 'Follow Windows'],
   'aspect.motionReduce': ['Riduci', 'Reduce'],
   'aspect.reset': ['Ripristina aspetto', 'Reset appearance'],
-  'aspect.resetHint': ['Riporta tema, accento, materiali, opacità, testo e animazioni ai valori predefiniti. Lingua e avvio non cambiano.', 'Restores theme, accent, materials, opacity, text and animations to defaults. Language and startup stay as they are.'],
+  'aspect.resetHint': ['Riporta tema, accento, materiali, opacità, angoli, testo e animazioni ai valori predefiniti. Lingua e avvio non cambiano.', 'Restores theme, accent, materials, opacity, corners, text and animations to defaults. Language and startup stay as they are.'],
   'aspect.resetTitle': ['Ripristinare l’aspetto predefinito?', 'Reset appearance to defaults?'],
-  'aspect.resetBody': ['Tema scuro, accento blu, materiale Acrylic sfocato, opacità 45%, testo 100% e animazioni di sistema. Le preferenze di lingua e avvio restano invariate.', 'Dark theme, blue accent, blurred acrylic material, 45% opacity, 100% text and system animations. Language and startup preferences are unchanged.'],
+  'aspect.resetBody': ['Tema scuro, accento blu, materiale Acrylic sfocato, opacità 45%, angoli automatici (Windhawk/Windows), testo 100% e animazioni di sistema. Le preferenze di lingua e avvio restano invariate.', 'Dark theme, blue accent, blurred acrylic material, 45% opacity, automatic corners (Windhawk/Windows), 100% text and system animations. Language and startup preferences are unchanged.'],
   'aspect.resetConfirm': ['Ripristina', 'Reset'],
   'aspect.resetToast': ['Aspetto ripristinato.', 'Appearance reset.'],
   'aspect.sample': ['Campione', 'Sample'],
@@ -3636,6 +3785,25 @@ async function flushPrefs() {
 
 /* Campione Aspetto */
 let sampleRO = null;
+
+/* Raggio effettivo nelle anteprime (stessa regola del widget reale). */
+function applyCornerToView(view, cfg) {
+  const root = view && typeof view.getRoot === 'function' ? view.getRoot() : null;
+  if (!root) return;
+  const r = effectiveCornerRadius(cfg, state.prefs.widgetCornerRadius, state.cornerProfile);
+  root.style.setProperty('--wv-radius', r + 'px');
+}
+function applySampleCorner() {
+  applyCornerToView(state.sampleView, state.sampleConfig || null);
+}
+function refreshCornerPreviews() {
+  const stageW = typeof activeStageWidget === 'function' ? activeStageWidget() : null;
+  const stageView = typeof activeStageView === 'function' ? activeStageView() : null;
+  if (stageW && stageView) applyCornerToView(stageView, stageW);
+  for (const p of state.addPreviews) { if (p && p.view) applyCornerToView(p.view, p.config); }
+  applySampleCorner();
+}
+
 function buildSampleConfig() {
   const preset = PRESETS.find((x) => x.key === 'tutto');
   // Il campione usa sempre il preset TUTTO (360×170, scala 1) con i dati reali correnti:
@@ -3647,6 +3815,7 @@ function buildSampleConfig() {
   cfg.theme = state.prefs.theme;
   cfg.backdrop = state.prefs.defaultBackdrop;
   cfg.panelOpacity = state.prefs.defaultPanelOpacity;
+  cfg.cornerRadius = null; // il campione segue sempre il raggio globale/rilevato
   cfg.closed = false;
   cfg.width = 360;
   cfg.height = 170;
@@ -3710,6 +3879,7 @@ function mountSamplePreview() {
     return;
   }
   state.sampleView = view;
+  applySampleCorner();
   attachSampleObserver();
   requestAnimationFrame(() => { relayoutSample(); requestAnimationFrame(relayoutSample); });
   setTimeout(relayoutSample, 90);
@@ -3731,6 +3901,7 @@ function updateSampleConfig() {
     const cur = state.sampleView;
     if (!cur || !state.sampleConfig) return;
     try { cur.setConfig(clone(state.sampleConfig)); } catch { remountSamplePreview(); return; }
+    applySampleCorner();
     scheduleSampleRelayout();
   });
 }
@@ -3744,6 +3915,12 @@ function renderAspetto() {
   const swatches = SWATCHES.map(accentSwatchHtml).join('');
   const backdropOpts = BACKDROPS.map((b) => ({ value: b.value, label: b.name[langIndex()] }));
   const opacityPct = Math.round(clamp(Number(p.defaultPanelOpacity ?? 0.45), 0.3, 1) * 100);
+  const cornerProfile = cornerProfileNow();
+  const cornerManual = normalizeGlobalCorner(p.widgetCornerRadius) >= 0;
+  const cornerVal = cornerManual ? normalizeGlobalCorner(p.widgetCornerRadius) : Math.min(CORNER_MAX, Math.max(0, Math.round(cornerProfile.radius)));
+  const cornerClean = !cornerManual || isCleanCorner(cornerVal, cornerProfile);
+  const cornerBig = Math.round(cornerProfile.radius);
+  const cornerAutoLabel = t('corners.auto', { radius: cornerBig });
   return `<div class="page aspetto">
     <header class="page-head">
       <div class="page-head-text">
@@ -3782,6 +3959,26 @@ function renderAspetto() {
             <div class="slider-row" style="width:100%">
               <input class="slider" id="aspectOpacity" type="range" min="30" max="80" step="1" value="${opacityPct}" style="--val:${pctOf(opacityPct, 30, 80)}%" aria-label="${esc(t('aspect.opacity'))}">
               <span class="slider-val mono" id="aspectOpacityVal">${opacityPct}%</span>
+            </div>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-label"><label for="aspectCornerMode">${esc(t('corners.global'))}</label></div>
+            <p class="setting-help">${esc(t('corners.globalHelp'))}</p>
+            <p class="field-help" id="aspectCornerDetect" style="margin-top:4px">${esc(cornerDetectedText(cornerProfile))}</p>
+          </div>
+          <div class="setting-control wide">${selectHtml({ id: 'aspectCornerMode', value: cornerManual ? 'manual' : 'auto', options: [{ value: 'auto', label: cornerAutoLabel }, { value: 'manual', label: t('corners.manual') }] })}</div>
+        </div>
+        <div class="setting-row" id="aspectCornerRow"${cornerManual ? '' : ' hidden'}>
+          <div class="setting-text">
+            <div class="setting-label"><label for="aspectCornerRadius">${esc(t('corners.radius'))}</label></div>
+            <p class="field-help" id="aspectCornerWarn"${cornerClean ? ' hidden' : ''}>${esc(cornerWarnText(cornerVal, cornerProfile))}</p>
+          </div>
+          <div class="setting-control slider-ctl">
+            <div class="slider-row" style="width:100%">
+              <input class="slider" id="aspectCornerRadius" type="range" min="0" max="${CORNER_MAX}" step="1" value="${cornerVal}" style="--val:${pctOf(cornerVal, 0, CORNER_MAX)}%" aria-label="${esc(t('corners.radius'))}">
+              <span class="slider-val mono" id="aspectCornerRadiusVal">${cornerVal} px</span>
             </div>
           </div>
         </div>
@@ -3825,6 +4022,34 @@ function renderAspetto() {
   </div>`;
 }
 
+/** Riallinea i controlli degli angoli di Hub → Aspetto (modalità, slider, avviso, rilevato). */
+function syncAspettoCorner() {
+  const mode = $('#aspectCornerMode');
+  const row = $('#aspectCornerRow');
+  const slider = $('#aspectCornerRadius');
+  const valEl = $('#aspectCornerRadiusVal');
+  if (!mode || !row || !slider) return;
+  const profile = cornerProfileNow();
+  const big = Math.round(profile.radius);
+  const manual = mode.value === 'manual';
+  const manualVal = manual ? Math.round(clamp(Number(slider.value), 0, CORNER_MAX)) : Math.min(CORNER_MAX, Math.max(0, big));
+  row.hidden = !manual;
+  slider.disabled = !manual;
+  slider.value = String(manualVal);
+  slider.style.setProperty('--val', pctOf(manualVal, 0, CORNER_MAX) + '%');
+  if (valEl) setText(valEl, `${manualVal} px`);
+  const detect = $('#aspectCornerDetect');
+  if (detect) setText(detect, cornerDetectedText(profile));
+  const autoOpt = mode.querySelector('option[value="auto"]');
+  if (autoOpt) setText(autoOpt, t('corners.auto', { radius: big }));
+  const warn = $('#aspectCornerWarn');
+  if (warn) {
+    const clean = !manual || isCleanCorner(manualVal, profile);
+    warn.hidden = clean;
+    if (!clean) setText(warn, cornerWarnText(manualVal, profile));
+  }
+}
+
 function initAspetto() {
   initSegThumbs();
   bindSeg('aspect-theme', (value, seg) => {
@@ -3865,6 +4090,29 @@ function initAspetto() {
       updateSampleConfig();
     });
   }
+  const cornerMode = $('#aspectCornerMode');
+  const cornerSlider = $('#aspectCornerRadius');
+  if (cornerMode) {
+    cornerMode.addEventListener('change', () => {
+      if (cornerMode.value === 'manual') {
+        const current = Math.round(clamp(Number(cornerSlider ? cornerSlider.value : cornerProfileNow().radius), 0, CORNER_MAX));
+        savePrefs({ widgetCornerRadius: current }, { immediate: true });
+      } else {
+        savePrefs({ widgetCornerRadius: -1 }, { immediate: true });
+      }
+      syncAspettoCorner();
+      updateSampleConfig();
+    });
+  }
+  if (cornerSlider) {
+    cornerSlider.addEventListener('input', () => {
+      const v = Math.round(clamp(Number(cornerSlider.value), 0, CORNER_MAX));
+      savePrefs({ widgetCornerRadius: v });
+      syncAspettoCorner();
+      updateSampleConfig();
+    });
+  }
+  syncAspettoCorner();
   const sw = $('#sampleSwitch');
   if (sw) {
     sw.addEventListener('click', () => {
@@ -5306,14 +5554,28 @@ function syncAfterExternalPrefs() {
   }
 }
 
+/** Windhawk/Windows ha cambiato i raggi (mod modificato, avviato o chiuso). */
+function onCornerProfileChanged(payload) {
+  state.cornerProfile = normalizeCornerProfile(payload);
+  refreshCornerPreviews();
+  if (state.route.name === 'aspetto') {
+    syncAspettoCorner();
+    updateSampleConfig();
+  } else if (state.route.name === 'widget') {
+    refreshCornerEditor();
+  }
+}
+
 function onPreferencesChanged(payload) {
   const incoming = normalizePrefs(payload);
   const own = prefsEqual(incoming, state.prefs);
   state.prefs = incoming;
   state.autostart = !!incoming.autostart;
   applyPrefs();
+  refreshCornerPreviews();
+  if (state.route.name === 'widget') refreshCornerEditor();
   if (own) {
-    if (state.route.name === 'aspetto') updateSampleConfig();
+    if (state.route.name === 'aspetto') { syncAspettoCorner(); updateSampleConfig(); }
     if (state.route.name === 'ai') refreshAiDynamic();
     return;
   }
@@ -5434,6 +5696,7 @@ function handleAction(action, el) {
     case 'widget-front': { const w = currentEditorWidget(); if (w) bringFront(w.id); break; }
     case 'widget-fit': fitCurrentWidgetHeight(); break;
     case 'beh-toggle': editorToggleBehavior(el.dataset.key, el); break;
+    case 'beh-corner-global': editorToggleCornerGlobal(el); break;
     case 'add-show-all': {
       state.addFilter = 'all';
       const seg = $('.seg[data-seg="add-filter"]');

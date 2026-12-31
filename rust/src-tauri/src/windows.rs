@@ -4,6 +4,7 @@ use crate::model::{AppTheme, BackdropKind, WidgetConfig};
 use crate::native_win;
 use crate::state::AppState;
 use crate::store;
+use crate::corners;
 use tauri::{
     AppHandle, Emitter, EventTarget, LogicalSize, Manager, PhysicalPosition, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder,
@@ -100,6 +101,7 @@ fn apply_backdrop(win: &WebviewWindow, state: &AppState, cfg: &WidgetConfig) -> 
         Ok(hwnd) => native_win::apply_material(hwnd.0, kind, dark, cfg.panel_opacity),
         Err(_) => false,
     };
+    apply_corner(win, state, cfg);
     let _ = win.emit_to(
         EventTarget::webview_window(win.label()),
         "backdrop-applied",
@@ -109,6 +111,43 @@ fn apply_backdrop(win: &WebviewWindow, state: &AppState, cfg: &WidgetConfig) -> 
         map.insert(cfg.id.clone(), applied);
     }
     applied
+}
+
+/// Preferenza DWM per il widget: il raggio effettivo (override → globale → rilevato)
+/// viene tradotto in ROUND / ROUNDSMALL / squadrato; il CSS del pannello usa lo stesso
+/// valore (calcolato lato frontend con la stessa regola).
+pub fn corner_preference(state: &AppState, cfg: &WidgetConfig) -> i32 {
+    let profile = state.corner_profile_snapshot();
+    let prefs = state.prefs_snapshot();
+    let radius = corners::effective_radius(Some(cfg), &prefs, &profile);
+    corners::preference_for(radius, &profile)
+}
+
+fn apply_corner(win: &WebviewWindow, state: &AppState, cfg: &WidgetConfig) {
+    let Ok(hwnd) = win.hwnd() else {
+        return;
+    };
+    native_win::set_corner_preference(hwnd.0, corner_preference(state, cfg));
+}
+
+/// Riapplica la preferenza angoli a un widget (es. quando cambia il raggio globale).
+pub fn apply_widget_corner(app: &AppHandle, state: &AppState, cfg: &WidgetConfig) {
+    let Some(win) = app.get_webview_window(&widget_label(&cfg.id)) else {
+        return;
+    };
+    apply_corner(&win, state, cfg);
+}
+
+/// Riapplica la preferenza angoli a tutti i widget aperti (cambio del raggio rilevato o
+/// del raggio globale). Il CSS arriva ai widget con `preferences-changed` /
+/// `corner-profile-changed`.
+pub fn reapply_widget_corners(app: &AppHandle, state: &AppState) {
+    let list = state.widgets.lock().map(|w| w.clone()).unwrap_or_default();
+    for cfg in &list {
+        if !cfg.closed {
+            apply_widget_corner(app, state, cfg);
+        }
+    }
 }
 
 pub fn create_or_show_widget(app: &AppHandle, state: &AppState, cfg: &WidgetConfig) {
@@ -216,6 +255,7 @@ pub fn create_or_show_widget(app: &AppHandle, state: &AppState, cfg: &WidgetConf
     reapply_widget_styles(app, &cfg.id);
     if let Ok(hwnd) = win.hwnd() {
         native_win::set_desktop_owner(hwnd.0, cfg.keep_on_desktop);
+        let corner_pref = corner_preference(state, cfg);
         // WebView2/tao possono ripristinare lo stile durante l'inizializzazione iniziale:
         // si riapplica poco dopo, come garanzia (come lo stile impostato in WPF).
         let raw = hwnd.0 as isize;
@@ -225,6 +265,7 @@ pub fn create_or_show_widget(app: &AppHandle, state: &AppState, cfg: &WidgetConf
             let h = raw as *mut std::ffi::c_void;
             native_win::set_widget_styles(h);
             native_win::set_desktop_owner(h, keep);
+            native_win::set_corner_preference(h, corner_pref);
         });
     }
 }

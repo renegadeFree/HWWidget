@@ -43,9 +43,11 @@ pub struct Bootstrap {
     pub autostart: bool,
     pub updates_enabled: bool,
     pub update: UpdateStatus,
-    /// Esistono chiavi importabili da `%APPDATA%\HWWidget\keys.dat` (versione classica).
-    pub legacy_keys_available: bool,
-}
+        /// Esistono chiavi importabili da `%APPDATA%\HWWidget\keys.dat` (versione classica).
+        pub legacy_keys_available: bool,
+        /// Raggi rilevati (Windhawk/Windows) e usati per l'automatico degli angoli.
+        pub corner_profile: crate::corners::CornerProfile,
+    }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,9 +57,13 @@ pub struct WidgetBootstrap {
     pub history: History,
     pub ai: AiSnapshot,
     pub language: String,
-    pub hud_active: bool,
-    pub backdrop_applied: bool,
-}
+        pub hud_active: bool,
+        pub backdrop_applied: bool,
+        /// Raggio angoli globale (preferenze): -1 = automatico, 0..=40 = manuale.
+        pub widget_corner_radius: f64,
+        /// Raggi rilevati dalle impostazioni di sistema (Windhawk/Windows).
+        pub corner_profile: crate::corners::CornerProfile,
+    }
 
 fn paths_info(state: &AppState) -> PathsInfo {
     PathsInfo {
@@ -91,9 +97,10 @@ pub fn bootstrap(state: State<'_, AppState>) -> Bootstrap {
         hud_active: state.hud_active(),
         autostart: prefs.autostart,
         updates_enabled: true,
-        update: update::status(&state),
-        legacy_keys_available: secrets::legacy_available(),
-    }
+            update: update::status(&state),
+            legacy_keys_available: secrets::legacy_available(),
+            corner_profile: state.corner_profile_snapshot(),
+        }
 }
 
 /// Avvia il controllo aggiornamenti in background (thread interno). Se gli aggiornamenti
@@ -120,7 +127,8 @@ pub fn get_widget(app: AppHandle, state: State<'_, AppState>, id: String) -> Res
         .lock()
         .map(|e| e.history(config.graph_seconds.clamp(5, 600)))
         .unwrap_or_default();
-    let language = state.prefs_snapshot().language;
+        let prefs = state.prefs_snapshot();
+        let language = prefs.language;
     let backdrop_applied = state
         .backdrop_applied
         .lock()
@@ -152,10 +160,12 @@ pub fn get_widget(app: AppHandle, state: State<'_, AppState>, id: String) -> Res
         snapshot: state.snapshot_snapshot(),
         history,
         ai: state.ai_snapshot(),
-        language,
-        hud_active: state.hud_active(),
-        backdrop_applied,
-    })
+            language,
+            hud_active: state.hud_active(),
+            backdrop_applied,
+            widget_corner_radius: prefs.widget_corner_radius,
+            corner_profile: state.corner_profile_snapshot(),
+        })
 }
 
 #[tauri::command]
@@ -401,12 +411,17 @@ pub fn set_preferences(
     if clean.autostart != old.autostart {
         autostart::set_enabled(clean.autostart)?;
     }
-    let saved = store::save_preferences(&state.paths, &clean)?;
-    if let Ok(mut slot) = state.prefs.lock() {
-        *slot = saved.clone();
-    }
-    let _ = app.emit("preferences-changed", &saved);
-    if saved.language != old.language {
+        let saved = store::save_preferences(&state.paths, &clean)?;
+        if let Ok(mut slot) = state.prefs.lock() {
+            *slot = saved.clone();
+        }
+        let _ = app.emit("preferences-changed", &saved);
+        if saved.widget_corner_radius != old.widget_corner_radius {
+            // I widget aggiornano il CSS con `preferences-changed`; qui si allinea la
+            // preferenza DWM (ROUND / ROUNDSMALL / squadrato) di ciascuna finestra.
+            crate::windows::reapply_widget_corners(&app, &state);
+        }
+        if saved.language != old.language {
         // I widget rileggono la lingua al prossimo evento; nessuna ricostruzione forzata.
         if let Ok(list) = state.widgets.lock() {
             for cfg in list.iter() {

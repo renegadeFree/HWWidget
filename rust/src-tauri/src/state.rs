@@ -3,6 +3,7 @@
 
 use crate::ai::AiSnapshot;
 use crate::autostart;
+use crate::corners::CornerProfile;
 use crate::model::WidgetConfig;
 use crate::paths::AppPaths;
 use crate::secrets;
@@ -37,6 +38,8 @@ pub struct AppState {
     pub hud_menu: Arc<Mutex<Option<String>>>,
     pub update: Arc<Mutex<crate::update::UpdateStatus>>,
     pub update_busy: Arc<AtomicBool>,
+    /// Raggi rilevati dalle impostazioni di sistema (Windhawk/Windows), aggiornati dal watcher.
+    pub corner_profile: Arc<Mutex<CornerProfile>>,
 }
 
 impl AppState {
@@ -142,6 +145,7 @@ impl AppState {
                 ..Default::default()
             })),
             update_busy: Arc::new(AtomicBool::new(false)),
+            corner_profile: Arc::new(Mutex::new(crate::corners::detect())),
         }
     }
 
@@ -165,6 +169,10 @@ impl AppState {
 
     pub fn prefs_snapshot(&self) -> Preferences {
         self.prefs.lock().map(|p| p.clone()).unwrap_or_default()
+    }
+
+    pub fn corner_profile_snapshot(&self) -> CornerProfile {
+        self.corner_profile.lock().map(|p| p.clone()).unwrap_or_default()
     }
 
     pub fn snapshot_snapshot(&self) -> SensorSnapshot {

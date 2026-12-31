@@ -26,6 +26,10 @@ function render(data) {
   }
   document.documentElement.dataset.theme = data.theme === 'light' ? 'light' : 'dark';
   document.documentElement.lang = data.lang === 'en' ? 'en' : 'it';
+  // Stesso raggio del widget proprietario (la finestra popup è arrotondata da DWM
+  // con la stessa preferenza): il pannello non deve creare un secondo arco interno.
+  const corner = Number(data.cornerRadius);
+  document.documentElement.style.setProperty('--wv-radius', (Number.isFinite(corner) ? Math.max(0, Math.round(corner)) : 8) + 'px');
   el.innerHTML = '';
   let itemIndex = 0;
   for (const item of data.items) {

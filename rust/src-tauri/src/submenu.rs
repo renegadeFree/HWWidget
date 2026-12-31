@@ -12,6 +12,7 @@
 //! numero di sequenza crescente; il backend applica solo quelle più recenti.
 
 use crate::native_win;
+use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use tauri::{
@@ -51,6 +52,14 @@ pub struct SubmenuState {
     pub lang: Option<String>,
     pub items: Vec<SubmenuItem>,
     pub anchor: SubmenuAnchor,
+    /// Raggio angoli del widget proprietario (px): il popup è una finestra a sé e
+    /// deve seguire lo stesso raggio (preferenza DWM + CSS del pannello).
+    #[serde(default = "default_corner_radius")]
+    pub corner_radius: f64,
+}
+
+fn default_corner_radius() -> f64 {
+    8.0
 }
 
 struct Shared {
@@ -127,6 +136,7 @@ pub async fn submenu_open(
     items: Vec<SubmenuItem>,
     anchor: SubmenuAnchor,
     seq: u64,
+    corner_radius: Option<f64>,
 ) -> Result<(), String> {
     // Deve essere `async`: la creazione della finestra (`WebviewWindowBuilder::build`)
     // attende che il thread principale processi la richiesta; un comando sincrono gira
@@ -136,6 +146,10 @@ pub async fn submenu_open(
     if SHARED.lock().map(|sh| is_stale(&sh)).unwrap_or(true) {
         return Ok(());
     }
+    let corner_radius = corner_radius
+        .filter(|v| v.is_finite())
+        .map(|v| v.round().clamp(0.0, crate::corners::MAX_RADIUS))
+        .unwrap_or(8.0);
     let win = ensure_window(&app)?;
     let data = SubmenuState {
         owner: id,
@@ -143,6 +157,7 @@ pub async fn submenu_open(
         lang,
         items,
         anchor,
+        corner_radius,
     };
     {
         let Ok(mut sh) = SHARED.lock() else {
@@ -194,7 +209,12 @@ pub(crate) fn place_submenu(
 /// l'area di lavoro del monitor) e mostra il popup. Se il sottomenu è già stato chiuso
 /// (stato assente) non fa nulla: è una misura in ritardo, non un errore.
 #[tauri::command]
-pub fn submenu_fit(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
+pub fn submenu_fit(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
     let Some(data) = SHARED.lock().ok().and_then(|s| s.state.clone()) else {
         return Ok(());
     };
@@ -217,6 +237,13 @@ pub fn submenu_fit(app: AppHandle, width: f64, height: f64) -> Result<(), String
     };
     let _ = win.set_size(LogicalSize::new(w, h));
     let _ = win.set_position(PhysicalPosition::new(x, y));
+    // Stesso raggio del widget proprietario: il popup è una finestra a sé e DWM la
+    // arrotonderebbe col raggio globale, non con quello del widget.
+    let profile = state.corner_profile_snapshot();
+    let corner_pref = crate::corners::preference_for(data.corner_radius, &profile);
+    if let Ok(hwnd) = win.hwnd() {
+        native_win::set_corner_preference(hwnd.0, corner_pref);
+    }
     let _ = win.show();
     // Il popup diventa la finestra attiva (senza cornice: nessun bordo accento): così
     // tasti come Esc arrivano al popup e non all'applicazione che era in primo piano.
@@ -243,8 +270,30 @@ pub fn submenu_fit(app: AppHandle, width: f64, height: f64) -> Result<(), String
     }
     if let Ok(hwnd) = win.hwnd() {
         native_win::set_widget_styles(hwnd.0);
+        native_win::set_corner_preference(hwnd.0, corner_pref);
     }
     Ok(())
+}
+
+/// Riapplica la preferenza angoli al popup se è aperto (cambio del profilo rilevato).
+pub fn reapply_corner(app: &AppHandle, state: &AppState) {
+    let Some(win) = app.get_webview_window(LABEL) else {
+        return;
+    };
+    if !win.is_visible().unwrap_or(false) {
+        return;
+    }
+    let Some(corner) = SHARED
+        .lock()
+        .ok()
+        .and_then(|s| s.state.as_ref().map(|d| d.corner_radius))
+    else {
+        return;
+    };
+    if let Ok(hwnd) = win.hwnd() {
+        let profile = state.corner_profile_snapshot();
+        native_win::set_corner_preference(hwnd.0, crate::corners::preference_for(corner, &profile));
+    }
 }
 
 /// Il popup è visibile e ha il focus (foreground o focus di tastiera su un suo child)?

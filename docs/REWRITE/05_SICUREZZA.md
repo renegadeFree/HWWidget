@@ -13,6 +13,7 @@
 | Contenuti remoti nella WebView | Solo asset locali `ui/`; `connect-src` limitato a IPC; nessun caricamento di siti, cookie, WebView sul portale DeepSeek, hook JS |
 | Esecuzione di codice non firmato via update | Feed fisso GitHub Releases; `update.json` firmato ECDSA P-256 verificato con chiave pubblica incorporata + SHA-256 + dimensione prima della sostituzione; anti-downgrade; URL in allowlist; `autoUpdate` disattivabile; la 2.1.0 non conteneva l'updater |
 | Import legacy malevolo | Si leggono `settings*.json` nella cartella legacy (max 256 KB, JSON validato e sanitizzato) e, per le chiavi, solo `keys.dat`/`.bak` (max 128 KB) decifrabile con DPAPI nello stesso account; il contenuto è parsato come JSON tipizzato e normalizzato; nessun altro file (profili WebView, backup, ecc.) viene toccato |
+| Lettura configurazione Windhawk (2.8.0) | Solo **lettura locale** e a intervalli di 2 s: elenco processi (nome `windhawk.exe`), `%ProgramData%\Windhawk\userprofile.json` (max 2 MB, JSON; solo `mods["custom-corner-radius"].disabled`) e chiave `HKLM\SOFTWARE\Windhawk\Engine\Mods\custom-corner-radius\Settings` (soli valori `radius`, `smallRadius`, `perCornerRadius`, `excludedPrograms[N]`, con `KEY_READ`). Nessuna scrittura su Windhawk/registro, nessun privilegio richiesto, nessun dato letto oltre ai raggi, nessun dato inviato o salvato: il risultato (`CornerProfile`) resta in memoria e arriva alla UI locale |
 | Crash o input estremi | Sanitizzazione config (clamp, finitezza, id, colori, ordini); limiti file (256 KB settings, 64 KB prefs, 128 KB segreti); nessun panic su hardware assente (NVML/fallback) |
 
 ## 2. Segreti
@@ -51,6 +52,7 @@
 - Letture con limiti di dimensione; JSON non valido → fallback `.bak` (widget) o default (preferenze), con avviso in `bootstrap.warnings`.
 - Import automatico al primo avvio: solo se il profilo `%LOCALAPPDATA%\HWWidgetRs` è nuovo (né `preferences.json` né `widgets/`), vengono letti i `settings*.json` di `%APPDATA%\HWWidget` con lo stesso percorso sanitizzato di `--import-legacy`; chiavi (`keys.dat`), backup, preferenze e profili non vengono letti né copiati. Un profilo esistente non viene mai sovrascritto.
 - Nessuna telemetria, nessun analytics, nessun log di rete o di segreti.
+- **Angoli arrotondati (2.8.0)**: `corners.rs` legge solo lo stato locale di Windhawk descritto nella tabella sopra; `HWWidgetRs.exe` non modifica il registro né i file di Windhawk e non richiede privilegi amministrativi. `preferences.json` contiene in più `widgetCornerRadius` (-1 o 0..40), `settings*.json` può contenere `cornerRadius` (null o 0..40): sono pixel di raggio, nessun dato sensibile. Il rilevamento avviene anche in `--selftest`/avvio tramite `AppState::new` (sola lettura, fallback silenzioso a Windows 8/4 se qualcosa non è leggibile).
 
 ## 6. Avvio, tray, HUD, autostart
 

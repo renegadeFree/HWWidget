@@ -3,6 +3,7 @@
 // (shared/widget-renderer.js); qui vive solo la logica di finestra.
 
 import { createWidgetView } from './shared/widget-renderer.js';
+import { effectiveCornerRadius, normalizeCornerProfile, normalizeGlobalCorner } from './shared/corners.js';
 
 const MIN_W = 140;
 const MIN_H = 70;
@@ -15,6 +16,8 @@ const TEXT = {
     menu: {
       front: 'Porta in primo piano', fit: 'Adatta altezza', layout: 'Layout', graph: 'Grafica',
       theme: 'Tema', position: 'Posizione', topmost: 'Sempre in primo piano',
+      corners: 'Angoli arrotondati', cornersGlobal: 'Come globale', cornersRound: 'Arrotondato',
+      cornersSmall: 'Piccolo', cornersSquare: 'Squadrato',
       keepDesktop: 'Tieni sul desktop (Win+D)', locked: 'Blocca posizione e dimensioni',
       resetPos: 'Reimposta posizione', hud: 'HUD (clic attraverso)', hub: 'Apri Hub', close: 'Chiudi widget',
     },
@@ -33,6 +36,8 @@ const TEXT = {
     menu: {
       front: 'Bring to front', fit: 'Fit height', layout: 'Layout', graph: 'Graphs',
       theme: 'Theme', position: 'Position', topmost: 'Always on top',
+      corners: 'Rounded corners', cornersGlobal: 'Same as global', cornersRound: 'Rounded',
+      cornersSmall: 'Small', cornersSquare: 'Square',
       keepDesktop: 'Keep on desktop (Win+D)', locked: 'Lock position and size',
       resetPos: 'Reset position', hud: 'HUD (click-through)', hub: 'Open Hub', close: 'Close widget',
     },
@@ -65,6 +70,8 @@ const state = {
   hudActive: false,      // HUD globale (hotkey/tray/set_hud)
   hudMenu: false,        // menu contestuale aperto in HUD (clic attraverso sospeso)
   backdropApplied: true,
+  widgetCornerRadius: -1,   // preferenza globale angoli: -1 = automatico, 0..40 = manuale
+  cornerProfile: { radius: 8, smallRadius: 4, source: 'windows' },
   reduceMotion: false,
   refreshing: false,
   view: null,
@@ -190,6 +197,13 @@ function applySurface() {
   root.tabIndex = -1;
 }
 
+// Raggio del pannello uguale a quello del vetro DWM (Windhawk/Windows): senza il
+// valore giusto si vedono due archi (bordo CSS dentro il vetro arrotondato).
+function applyCornerRadius() {
+  const r = effectiveCornerRadius(state.config, state.widgetCornerRadius, state.cornerProfile);
+  document.documentElement.style.setProperty('--wv-radius', r + 'px');
+}
+
 function applyHud() {
   const clickThrough = isHud();
   // In HUD il widget è trasparente al mouse; il menu contestuale aperto col tasto destro
@@ -231,6 +245,7 @@ function applyConfig(cfg) {
   const key = structureKey(cfg);
   const changed = key !== state.structureKey;
   state.structureKey = key;
+  applyCornerRadius();
   if (state.view) state.view.setConfig(cfg);
   applyWindowTheme();
   if (changed && state.booted) {
@@ -283,6 +298,24 @@ function iconSpan(name) {
 function menuModel() {
   const S = T();
   const c = state.config || {};
+  const profile = normalizeCornerProfile(state.cornerProfile);
+  const big = Math.round(profile.radius);
+  const small = Math.round(profile.smallRadius);
+  const ownRaw = c.cornerRadius;
+  const own = ownRaw === null || ownRaw === undefined || !Number.isFinite(Number(ownRaw)) ? null : Math.round(Number(ownRaw));
+  const globalEff = Math.round(effectiveCornerRadius({ ...c, cornerRadius: null }, state.widgetCornerRadius, profile));
+  // Solo i raggi che il vetro DWM sa fare: 0, il raggio piccolo, il raggio grande.
+  // "Come globale" segue l'impostazione di Hub → Aspetto (e i futuri cambi di Windhawk).
+  const cornerItems = [
+    { label: `${S.menu.cornersGlobal} (${globalEff} px)`, checked: own === null, action: () => updateConfig({ cornerRadius: null }) },
+  ];
+  if (big > 0) {
+    cornerItems.push({ label: `${S.menu.cornersRound} (${big} px)`, checked: own === big, action: () => updateConfig({ cornerRadius: big }) });
+  }
+  if (small > 0 && small !== big) {
+    cornerItems.push({ label: `${S.menu.cornersSmall} (${small} px)`, checked: own === small, action: () => updateConfig({ cornerRadius: small }) });
+  }
+  cornerItems.push({ label: `${S.menu.cornersSquare} (0 px)`, checked: own === 0, action: () => updateConfig({ cornerRadius: 0 }) });
   return [
     { label: S.menu.front, action: () => { invokeSafe('bring_widget_front', { id: state.id }).then((cfg) => { if (cfg && cfg.id === state.id) applyConfig(cfg); }); } },
     { label: S.menu.fit, action: () => { invokeSafe('fit_widget', { id: state.id }); } },
@@ -330,6 +363,7 @@ function menuModel() {
         },
       ],
     },
+    { label: S.menu.corners, sub: cornerItems },
     { label: S.menu.hud, checked: isHud(), action: () => toggleHud() },
     { sep: true },
     { label: S.menu.hub, action: () => { invokeSafe('open_hub'); } },
@@ -549,7 +583,8 @@ async function openSub(group, focusFirst) {
   const anchor = await submenuAnchor(menu, group);
   if (state.submenuGroup !== group || state.menuEl !== menu) return;
   try {
-    await invoke('submenu_open', { id: state.id, theme: resolvedTheme(), lang: state.language, items, anchor, seq });
+    const cornerRadius = effectiveCornerRadius(state.config, state.widgetCornerRadius, state.cornerProfile);
+    await invoke('submenu_open', { id: state.id, theme: resolvedTheme(), lang: state.language, items, anchor, seq, cornerRadius });
   } catch (err) {
     console.error('[widget] submenu_open', err);
     if (state.submenuGroup === group && state.menuEl === menu) {
@@ -1071,6 +1106,8 @@ function onPreferences(prefs) {
   if (!prefs || typeof prefs !== 'object') return;
   state.reduceMotion = !!prefs.reduceMotion;
   document.documentElement.classList.toggle('reduce-motion', state.reduceMotion);
+  state.widgetCornerRadius = normalizeGlobalCorner(prefs.widgetCornerRadius);
+  applyCornerRadius();
   const lang = prefs.language === 'en' ? 'en' : 'it';
   if (lang !== state.language) {
     state.language = lang;
@@ -1117,6 +1154,10 @@ async function setupEvents() {
     }
   }, true);
   await on('preferences-changed', onPreferences);
+  await on('corner-profile-changed', (p) => {
+    state.cornerProfile = normalizeCornerProfile(p);
+    applyCornerRadius();
+  });
   // Menu contestuale in HUD: l'hook globale (tasto destro su widget in clic attraverso)
   // sospende il clic attraverso, apre il menu e lo richiude/ripristina.
   await on('hud-menu-open', (p) => {
@@ -1192,6 +1233,9 @@ async function boot() {
   state.language = data.language === 'en' ? 'en' : 'it';
   state.hudActive = !!data.hudActive;
   state.backdropApplied = data.backdropApplied !== undefined ? !!data.backdropApplied : true;
+  state.widgetCornerRadius = normalizeGlobalCorner(data.widgetCornerRadius);
+  state.cornerProfile = normalizeCornerProfile(data.cornerProfile);
+  applyCornerRadius();
   document.documentElement.lang = state.language;
 
   state.view = createWidgetView({

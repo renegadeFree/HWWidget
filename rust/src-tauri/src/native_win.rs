@@ -85,7 +85,9 @@ mod imp {
     const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
     const DWMWA_BORDER_COLOR: u32 = 34;
     const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
+    const DWMWCP_DONOTROUND: i32 = 1;
     const DWMWCP_ROUND: i32 = 2;
+    const DWMWCP_ROUNDSMALL: i32 = 3;
     const DWMWA_COLOR_NONE: u32 = 0xFFFF_FFFE;
     const DWMSBT_NONE: i32 = 1;
     const DWMSBT_MAINWINDOW: i32 = 2;
@@ -167,6 +169,21 @@ mod imp {
         let _ = dwm_set(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_i);
         let _ = dwm_set(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &round);
         let _ = dwm_set(hwnd, DWMWA_BORDER_COLOR, &no_border);
+    }
+
+    /// Preferenza angoli della finestra: 1 = squadrata, 2 = arrotondata (raggio
+    /// configurato da Windows/Windhawk), 3 = raggio piccolo. Il raggio effettivo lo
+    /// decide DWM; il CSS del pannello viene allineato allo stesso valore.
+    pub fn set_corner_preference(hwnd: Hwnd, pref: i32) {
+        if hwnd.is_null() {
+            return;
+        }
+        let value = match pref {
+            crate::corners::PREF_DONOTROUND => DWMWCP_DONOTROUND,
+            crate::corners::PREF_ROUNDSMALL => DWMWCP_ROUNDSMALL,
+            _ => DWMWCP_ROUND,
+        };
+        let _ = dwm_set(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &value);
     }
 
     /// Stile senza attivazione e senza cornice: il widget non compare nella barra delle
@@ -404,6 +421,7 @@ mod imp {
         }
     }
     pub fn set_dwm_chrome(_hwnd: Hwnd, _dark: bool) {}
+    pub fn set_corner_preference(_hwnd: Hwnd, _pref: i32) {}
     pub fn set_widget_styles(_hwnd: Hwnd) {}
     pub fn set_desktop_owner(_hwnd: Hwnd, _on: bool) {}
     pub fn apply_material(_hwnd: Hwnd, _kind: &str, _dark: bool, _panel_opacity: f64) -> bool {
@@ -429,7 +447,7 @@ mod imp {
 pub use imp::WorkArea;
 pub use imp::{
     apply_material, area_for_device, area_for_point, area_for_window, primary_area,
-    set_desktop_owner, set_dwm_chrome, set_widget_styles,
+    set_corner_preference, set_desktop_owner, set_dwm_chrome, set_widget_styles,
 };
 
 /// Risolve una posizione (monitor + offset relativo all'area di lavoro) in coordinate

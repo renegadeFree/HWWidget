@@ -112,7 +112,8 @@
   margin: 0;
   padding: 10px 12px;
   border: 1px solid var(--wv-panel-border);
-  border-radius: 12px;
+  /* Stesso raggio del vetro DWM (Windhawk/Windows), impostato da widget.js. */
+  border-radius: var(--wv-radius, 12px);
   background: var(--wv-panel-bg);
   color: var(--wv-text);
   font-family: var(--wv-ui);
@@ -1411,6 +1412,8 @@ body.wv-doc {
   z-index: 1;
   min-width: 190px;
   max-width: none;
+  /* Il popup è una finestra a sé: segue il raggio del widget proprietario. */
+  border-radius: var(--wv-radius, 8px);
   display: block;
   opacity: 1;
   transform: none;

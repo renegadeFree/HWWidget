@@ -137,6 +137,9 @@ pub struct WidgetConfig {
     pub text_scale: f64,
     pub row_scale: f64,
     pub ui_scale: f64,
+    /// Raggio angoli del widget in px (0..=40); `None` = come l'impostazione globale.
+    #[serde(default)]
+    pub corner_radius: Option<f64>,
 
     pub colors: HashMap<String, String>,
     pub graph_width_scale: f64,
@@ -184,6 +187,7 @@ impl Default for WidgetConfig {
             text_scale: default_scale(),
             row_scale: default_scale(),
             ui_scale: default_scale(),
+            corner_radius: None,
             colors: HashMap::new(),
             graph_width_scale: default_scale(),
             graph_height_scale: default_scale(),
@@ -343,6 +347,13 @@ impl WidgetConfig {
         self.text_scale = finite(self.text_scale, 1.0, 0.6, 2.2);
         self.row_scale = finite(self.row_scale, 1.0, 0.6, 3.0);
         self.ui_scale = finite(self.ui_scale, 1.0, 0.5, 2.5);
+        self.corner_radius = self.corner_radius.and_then(|v| {
+            if v.is_finite() {
+                Some(v.round().clamp(0.0, crate::corners::MAX_RADIUS))
+            } else {
+                None
+            }
+        });
         self.graph_width_scale = finite(self.graph_width_scale, 1.0, 0.3, 4.0);
         self.graph_height_scale = finite(self.graph_height_scale, 1.0, 0.4, 3.0);
         if !GRAPH_SECONDS_OPTIONS.contains(&self.graph_seconds) {
@@ -603,10 +614,26 @@ mod tests {
         let text = serde_json::to_string(&c).unwrap();
         assert!(text.contains("\"showNetwork\":true"));
         assert!(text.contains("\"showDeepSeek\":false"));
+        assert!(text.contains("\"cornerRadius\":null"));
         assert!(text.contains("\"graphSeconds\":60"));
         assert!(text.contains("\"layout\":\"rows\""));
         let back: WidgetConfig = serde_json::from_str(&text).unwrap();
         assert_eq!(back.elements(), c.elements());
+    }
+
+    #[test]
+    fn corner_radius_override_is_optional_and_clamped() {
+        // Vecchie config senza campo: nessun override (segue il globale).
+        let old: WidgetConfig = serde_json::from_str(r#"{"id":"w1","layout":"rows"}"#).unwrap();
+        assert_eq!(old.corner_radius, None);
+        let with: WidgetConfig = serde_json::from_str(r#"{"id":"w1","layout":"rows","cornerRadius":12.6}"#).unwrap();
+        assert_eq!(with.clone().sanitized().corner_radius, Some(13.0));
+        let c = WidgetConfig { corner_radius: Some(999.0), ..Default::default() }.sanitized();
+        assert_eq!(c.corner_radius, Some(crate::corners::MAX_RADIUS));
+        let c = WidgetConfig { corner_radius: Some(-3.0), ..Default::default() }.sanitized();
+        assert_eq!(c.corner_radius, Some(0.0));
+        let c = WidgetConfig { corner_radius: Some(f64::NAN), ..Default::default() }.sanitized();
+        assert_eq!(c.corner_radius, None);
     }
 
     #[test]

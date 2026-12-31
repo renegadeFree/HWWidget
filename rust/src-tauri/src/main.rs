@@ -5,6 +5,7 @@ mod ai_task;
 mod autostart;
 mod clipboard;
 mod commands;
+mod corners;
 mod hotkey;
 mod hud;
 mod hud_menu;
@@ -322,9 +323,10 @@ fn main() {
             if let Err(e) = windows::ensure_hub(&handle) {
                 eprintln!("HW Widget: {e}");
             }
-            windows::show_all_widgets(&handle, &state_for_setup);
-            hud_menu::spawn(handle.clone(), state_for_setup.clone());
-            build_tray(&handle)?;
+                windows::show_all_widgets(&handle, &state_for_setup);
+                hud_menu::spawn(handle.clone(), state_for_setup.clone());
+                corners::spawn_watcher(handle.clone(), state_for_setup.clone());
+                build_tray(&handle)?;
             spawn_sensor_thread(handle.clone(), state_for_setup.clone());
             ai_task::spawn_scheduler(handle.clone(), state_for_setup.clone());
             update::spawn_scheduler(handle.clone(), state_for_setup.clone());

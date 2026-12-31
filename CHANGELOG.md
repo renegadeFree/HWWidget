@@ -1,5 +1,81 @@
 # Changelog — HW Widget Next
 
+## 2.8.0 — 31 dicembre 2026
+
+### Novità
+
+- **Angoli arrotondati dei widget adattivi (Windhawk/Windows)** — il pannello CSS del
+  widget aveva il raggio fisso a 12 px mentre Windhawk `custom-corner-radius` (mod
+  `custom-corner-radius` v1.4, `radius=20`, `smallRadius=4`) arrotonda il **vetro DWM** a
+  20 px: si vedevano due archi (bordo del pannello dentro il vetro). Ora il pannello
+  disegna lo stesso raggio del vetro (`--wv-radius`) e la finestra riceve la preferenza
+  DWM corrispondente (`ROUND` / `ROUNDSMALL` / `DONOTROUND`):
+  - **rilevamento automatico** (`corners.rs`): processo `windhawk.exe` +
+    `%ProgramData%\Windhawk\userprofile.json` (mod non disabilitato) + registro
+    `HKLM\SOFTWARE\Windhawk\Engine\Mods\custom-corner-radius\Settings` (`radius`,
+    `smallRadius`, `perCornerRadius` → massimo dei quattro come il mod, `excludedPrograms`
+    → fallback Windows). Senza Windhawk: default Windows 11 (8/4). In sola lettura, nessun
+    privilegio richiesto; il watcher ricontrolla ogni 2 s, aggiorna `AppState.corner_profile`,
+    emette `corner-profile-changed` e riapplica la preferenza DWM a widget e popup.
+  - **opzione globale** in **Hub → Aspetto → Angoli dei widget**: «Automatico (N px)» (default:
+    segue Windhawk/Windows e si aggiorna quando cambi la stondatura, senza riavviare) oppure
+    «Personalizzato» con slider 0–40 px; sotto, la riga «Rilevato: Windhawk · raggio 20 px
+    (piccolo 4 px)» e un avviso se il valore scelto non combacia col vetro.
+  - **override per singolo widget**: menu contestuale → **Angoli arrotondati** (Come globale
+    (N px), Arrotondato (N px), Piccolo (N px), Squadrato (0 px)) e **Hub → editor →
+    Comportamento → Angoli arrotondati** (interruttore «Come il globale (N px)» + slider
+    «Raggio angoli» 0–40 px, con avviso). Nuovi campi: `WidgetConfig.cornerRadius`
+    (`null` = come globale, 0..40 = override; default `null`), `Preferences.widgetCornerRadius`
+    (`-1` = automatico, 0..40 = manuale; default `-1`). Config e preferenze esistenti
+    restano valide senza migrazione.
+  - **popup del sottomenu**: è una finestra a sé e riceve lo stesso raggio del widget
+    proprietario (`submenu_open` → `cornerRadius`; `submenu_fit` imposta la preferenza DWM;
+    `submenu.js` imposta `--wv-radius`). Anche campione Aspetto, palco e anteprime usano lo
+    stesso raggio.
+  - **limiti dichiarati**: DWM sa fare solo 0, `smallRadius` o `radius`; valori
+    personalizzati diversi da questi arrotondano il pannello ma il vetro resta al raggio
+    DWM più vicino (l'Hub avvisa). `perCornerRadius` non è replicato per angolo (si usa il
+    massimo). `SetWindowRgn` non ritaglia la composizione WebView2 (provato: angolo
+    quadrato). Solo Windows.
+
+### Verificato
+
+- **Test**: `cargo test --bin hwwidget` → **82 test** (5 nuovi in `corners`: priorità/limiti
+  del raggio effettivo, preferenza DWM per 0/4/20/8, `perCornerRadius`, esclusione
+  eseguibile, serializzazione; più `cornerRadius` in `WidgetConfig` e `widgetCornerRadius`
+  in `Preferences`); selftest 13/13.
+- **Probe 2.8.0** (copia del profilo reale in `%TEMP%\hw-280-probe`, CDP temporaneo):
+  rilevato `{radius:20, smallRadius:4, source:"windhawk"}`; widget `w4`/`main` con
+  `--wv-radius: 20px`, `border-radius` 20 px e DWM attr 33 = 2 (ROUND) → angolo singolo e
+  pulito (prima doppio arco 12/20). Hub → Aspetto: select «Automatico (20 px)», riga
+  «Rilevato: Windhawk · raggio 20 px (piccolo 4 px)», campione a 20 px.
+- **Globale**: «Personalizzato» parte da 20 → slider a 0 → `preferences.json`
+  `widgetCornerRadius=0`, `w4` e `main` con CSS 0 px e DWM attr 33 = 1 (DONOTROUND),
+  angolo squadrato pulito; «Ripristina aspetto» → `widgetCornerRadius=-1`, tutto torna a
+  20 px / attr 2. Valore manuale 12: CSS 12 px, attr 2 (vetro 20), avviso mostrato
+  («…a 12 px il pannello si arrotonda a 12 px mentre il vetro resta a 20 px»).
+- **Per widget**: editor `w4` → interruttore «Come il globale (20 px)» spento → override
+  20 (`cornerRadius: 20`); slider a 4 → `w4` CSS 4 px, attr 33 = 3 (ROUNDSMALL → 4 px),
+  `main` resta 20 px / attr 2; slider a 10 → avviso «…il vetro resta a 4 px»; interruttore
+  riacceso → `cornerRadius: null`, `w4` torna 20 px / attr 2. Menu contestuale `w4`:
+  gruppo «Angoli arrotondati» con le 4 voci e check sulla voce attiva; scelta «Squadrato
+  (0 px)» dal popup → `cornerRadius: 0`, `w4` CSS 0 px / attr 1, popup con CSS 0 px e
+  attr 1; «Come globale (20 px)» → di nuovo 20 px / attr 2, popup CSS 20 px / attr 2.
+- **Watcher live**: simulata la disattivazione/riattivazione del mod cambiando solo
+  `userprofile.json` in un `ProgramData` temporaneo del probe (non il Windhawk reale):
+  entro 2–3,6 s il profilo passa da `windhawk 20/4` a `windows 8/4` e ritorna; il widget
+  aggiorna `--wv-radius` 20 → 8 → 20 px, l'Hub aggiorna «Rilevato: Windows · raggio 8 px»,
+  select «Automatico (8 px)», campione e etichette dell'editor («Come il globale (8 px)»).
+  Il cambio del valore `radius` in Windhawk non è stato eseguito sul sistema reale
+  (richiede privilegi amministrativi per scrivere HKLM); il percorso di lettura è lo
+  stesso registro usato da Windhawk (valori 20/4 rilevati) e il watcher è lo stesso.
+- **Limiti delle prove**: il riquadro «Rilevato» è stato letto dal DOM e dagli screenshot;
+  la modifica del Windhawk reale (20 → altro valore) va verificata quando l'utente cambia
+  la stondatura. I valori personalizzati diversi da 0/4/20 sono verificati solo come
+  pannello CSS + preferenza DWM (mismatch voluto e segnalato).
+- <verifica reale 2.8.0 — da completare>
+- Dettagli in [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
+
 ## 2.7.0 — 30 dicembre 2026
 
 ### Corretto

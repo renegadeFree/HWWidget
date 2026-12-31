@@ -39,6 +39,9 @@ pub struct Preferences {
     pub ui_scale: f64,
     pub default_backdrop: String,
     pub default_panel_opacity: f64,
+    /// Raggio angoli globale dei widget (px): `-1` = automatico (segui Windhawk/Windows),
+    /// `0..=40` = raggio manuale. I widget possono avere un override (`cornerRadius`).
+    pub widget_corner_radius: f64,
     /// Migrazioni una-tantum della 2.3.0: chiavi importate dalla versione classica e
     /// widget sbloccati (i widget importati dalla classica erano `locked=true`).
     pub legacy_keys_imported: bool,
@@ -59,6 +62,7 @@ impl Default for Preferences {
             ui_scale: 1.0,
             default_backdrop: "blur".into(),
             default_panel_opacity: 0.45,
+            widget_corner_radius: crate::corners::AUTO,
             legacy_keys_imported: false,
             locked_cleared: false,
         }
@@ -94,6 +98,14 @@ impl Preferences {
             self.default_panel_opacity = 0.45;
         }
         self.default_panel_opacity = self.default_panel_opacity.clamp(0.3, 1.0);
+        if !self.widget_corner_radius.is_finite() || self.widget_corner_radius < 0.0 {
+            self.widget_corner_radius = crate::corners::AUTO;
+        } else {
+            self.widget_corner_radius = self
+                .widget_corner_radius
+                .round()
+                .clamp(0.0, crate::corners::MAX_RADIUS);
+        }
         self
     }
 }
@@ -684,6 +696,20 @@ mod tests {
         // ricade sul default attivo: l'aggiornamento abilita gli aggiornamenti automatici.
         let old: Preferences = serde_json::from_str(r#"{"language":"it","aiRefreshMinutes":5,"checkUpdatesStartup":false}"#).unwrap();
         assert!(old.auto_update);
+        // Angoli dei widget: default automatico (-1); manuale intero 0..=40; valori
+        // assenti o non validi ricadono sull'automatico.
+        assert_eq!(Preferences::default().widget_corner_radius, -1.0);
+        assert_eq!(old.widget_corner_radius, -1.0);
+        let manual: Preferences = serde_json::from_str(r#"{"widgetCornerRadius":20}"#).unwrap();
+        assert_eq!(manual.widget_corner_radius, 20.0);
+        let p = Preferences { widget_corner_radius: 12.6, ..Default::default() }.sanitized();
+        assert_eq!(p.widget_corner_radius, 13.0);
+        let p = Preferences { widget_corner_radius: 999.0, ..Default::default() }.sanitized();
+        assert_eq!(p.widget_corner_radius, crate::corners::MAX_RADIUS);
+        for bad in [-5.0, f64::NAN, f64::INFINITY] {
+            let p = Preferences { widget_corner_radius: bad, ..Default::default() }.sanitized();
+            assert_eq!(p.widget_corner_radius, -1.0);
+        }
     }
 
     #[test]
