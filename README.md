@@ -1,3 +1,7 @@
+> **Questa è la versione classica .NET/WPF (v1.2.4), conservata come storico.**
+> La versione corrente è **HW Widget Rs 2.8.0** (Rust + Tauri 2): [scarica l'ultima release](https://github.com/renegadeFree/HWWidget/releases/latest) · [codice e documentazione](https://github.com/renegadeFree/HWWidget/tree/fork/hwwidget-next) · [vetrina del repository](https://github.com/renegadeFree/HWWidget).
+>
+> Il resto di questo README descrive la versione classica.
 # HW Widget
 
 Widget di monitoraggio per Windows 11 con materiale **acrilico/Mica**, grafici in tempo reale
