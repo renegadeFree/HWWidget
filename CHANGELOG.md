@@ -23,7 +23,24 @@
   29/12, 30/12, 31/12, 1/1 con token/costi reali, «Oggi»/«Mese» = `$6,03` (solo 1/1),
   modelli solo `deepseek-flash`; widget con grafico a 7 barre e «Totale 3,1G»,
   screenshot `widget-deepseek-capodanno.png`; build `c4786dadaa75…` (5.331.968 byte).
-- <verifica reale 2.8.1 — da completare>
+- **Aggiornamento reale 2.8.0 → 2.8.1 (GitHub) e profilo reale 2.8.1**: la 2.8.0
+  installata (`39c0f5dc…`, 5.327.872 byte) avviata sul profilo reale; dopo ~211 s di
+  monitoraggio l'exe era ancora 2.8.0; riavviata l'app (CDP temporaneo per ispezionare lo
+  stato) entro ~14 s risulta **2.8.1** con exe `c4786dadaa75…` (5.331.968 byte) e
+  `HWWidgetRs.old.exe` assente. Profilo reale intatto: `main` 326×998 `locked=true`
+  `clickThrough=false` `panelgraph` offset (17,16); `w4` 322×450 `locked=true`
+  `clickThrough=false` `panelgraph` offset (357,18); `w2/w3/w5` chiusi;
+  `aiRefreshMinutes=5`, `autoUpdate=true`, `widgetCornerRadius=-1`; `bootstrap.version="2.8.1"`.
+  Sul profilo reale 2.8.1: `get_ai` → `usageOk=true`, `usageStale=false`, `status=""`,
+  «Oggi»/«Mese» = `$6,11`, modelli `deepseek-flash`, `days` =
+  `2026-12-26 … 2026-12-31, 2027-01-01`; widget `w4`: «Totale 3,1G», `aria-label`
+  «Consumo DeepSeek: 3,1G token negli ultimi 7 giorni», grafico a 7 barre
+  (26/12…1/1); screenshot `widget-deepseek-capodanno-reale.png`.
+- **Vetrina GitHub aggiornata alla 2.8.1**: README con badge `2.8.1` / 84 test e sezione
+  «Correzioni 2.8.1»; immagini `docs/showcase/` ricatturate dalla 2.8.1 (Hub, widget
+  `TUTTO`/`Deepseek` con il grafico corretto, Plancia scura e chiara, Aspetto
+  chiaro, editor con angoli); `social-preview.png` rigenerata con il nuovo hero e badge
+  `2.8.1`.
 - Dettagli in [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
 
 ## 2.8.0 — 31 dicembre 2026

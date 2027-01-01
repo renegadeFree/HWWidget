@@ -21,6 +21,8 @@ Riscrittura completa in **Rust + Tauri 2** di HW Widget (la versione classica .N
 
 - **DeepSeek, grafico «Consumo» a cavallo di mese/anno**: ora mostra gli **ultimi 7 giorni reali fino a oggi** — il 1º gennaio 2027: 26/12, 27/12, 28/12, 29/12, 30/12, 31/12, 1/1 — invece dei giorni futuri del mese a zero. Se la finestra attraversa mese/anno, il backend legge anche i giorni del mese precedente (solo per il grafico); «Oggi», «Mese», modelli e saldo restano del mese corrente. Dettagli nel [CHANGELOG](CHANGELOG.md).
 
+<img src="docs/showcase/widget-deepseek.png" width="322" alt="Widget DeepSeek: grafico Consumo con 26/12–1/1" />
+
 ## Novità 2.8.0 — Angoli arrotondati adattivi
 
 Il pannello del widget ora **segue il raggio di stondatura di Windows/Windhawk**, invece di avere un raggio fisso:
