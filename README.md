@@ -3,10 +3,10 @@
 **Widget di monitoraggio per Windows 11** — sensori in tempo reale, AI e DeepSeek, vetro Acrylic/Mica e un hub di controllo «Banco di misura».
 Riscrittura completa in **Rust + Tauri 2** di HW Widget (la versione classica .NET/WPF resta sul ramo [`main`](https://github.com/renegadeFree/HWWidget/tree/main), tag `v1.2.4`, come storico).
 
-[![Versione](https://img.shields.io/badge/versione-2.8.0-4CC2FF)](CHANGELOG.md)
+[![Versione](https://img.shields.io/badge/versione-2.8.1-4CC2FF)](CHANGELOG.md)
 [![Piattaforma](https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4)](#download-e-installazione)
 [![Stack](https://img.shields.io/badge/Rust%201.92-%C2%B7%20Tauri%202-F74C00)](rust/README.md)
-[![Test](https://img.shields.io/badge/test-82%20passati-2EA043)](docs/REWRITE/06_VERIFICA.md)
+[![Test](https://img.shields.io/badge/test-84%20passati-2EA043)](docs/REWRITE/06_VERIFICA.md)
 
 [![Scarica l'ultima versione](https://img.shields.io/badge/Scarica-HWWidgetRs.exe-4CC2FF?style=for-the-badge)](https://github.com/renegadeFree/HWWidget/releases/latest)
 [![Release](https://img.shields.io/badge/Release-note%20e%20SHA--256-6B7280?style=for-the-badge)](https://github.com/renegadeFree/HWWidget/releases/latest)
@@ -16,6 +16,10 @@ Riscrittura completa in **Rust + Tauri 2** di HW Widget (la versione classica .N
 > I due widget reali: `TUTTO` (CPU, GPU, RAM, disco, rete) e `Deepseek` (saldo, uso, costi, grafico), con il vetro Acrylic e gli angoli arrotondati adattivi di Windhawk/Windows.
 
 ---
+
+## Correzioni 2.8.1
+
+- **DeepSeek, grafico «Consumo» a cavallo di mese/anno**: ora mostra gli **ultimi 7 giorni reali fino a oggi** — il 1º gennaio 2027: 26/12, 27/12, 28/12, 29/12, 30/12, 31/12, 1/1 — invece dei giorni futuri del mese a zero. Se la finestra attraversa mese/anno, il backend legge anche i giorni del mese precedente (solo per il grafico); «Oggi», «Mese», modelli e saldo restano del mese corrente. Dettagli nel [CHANGELOG](CHANGELOG.md).
 
 ## Novità 2.8.0 — Angoli arrotondati adattivi
 
@@ -85,7 +89,7 @@ con il mod [`custom-corner-radius`](https://windhawk.net/mods/custom-corner-radi
 | **Angoli arrotondati** | **2.8.0**: rilevamento Windhawk `custom-corner-radius` / Windows, watcher ogni 2 s, automatico o manuale 0–40 px, override per widget (menu, editor), popup e anteprime allineati |
 | **Hub** | «Banco di misura»: **Plancia**, **Widget** (editor con palco 1:1), **Aggiungi**, **Aspetto**, **AI & provider**, **Impostazioni**; tema chiaro/scuro/sistema, accento, scala UI, italiano/inglese |
 | **Widget** | 5 layout, 8 preset, colori, temi, materiali, opacità, scala, metriche estese, menu contestuale con popup del sottomenu, drag/resize JS, altezza automatica/adatta, posizione multi-monitor, topmost, tieni sul desktop, HUD |
-| **AI** | **DeepSeek**: saldo ufficiale + token/uso/costi/giorno con grafico «Consumo»; timeout dedicato 90 s per l'endpoint costi, ultima lettura conservata con avviso «dati non aggiornati · ultimo aggiornamento HH:mm», retry con backoff; **OpenAI/Anthropic**: costi mese/settimana; token dai log locali Codex/Claude; budget per provider; import una-tantum delle chiavi dalla versione classica |
+| **AI** | **DeepSeek**: saldo ufficiale + token/uso/costi/giorno con grafico «Consumo» (ultimi 7 giorni reali fino a oggi, anche a cavallo di mese/anno); timeout dedicato 90 s per l'endpoint costi, ultima lettura conservata con avviso «dati non aggiornati · ultimo aggiornamento HH:mm», retry con backoff; **OpenAI/Anthropic**: costi mese/settimana; token dai log locali Codex/Claude; budget per provider; import una-tantum delle chiavi dalla versione classica |
 | **Shell** | Tray (mostra/nascondi, Hub, HUD, esci), doppio clic Hub, hotkey HUD `Ctrl+Alt+H` (fallback `Ctrl+Shift+H`), avvio con Windows, **aggiornamenti automatici firmati** |
 | **Sicurezza** | WebView solo asset locali con CSP; HTTPS fisso nel backend; DPAPI per i segreti; risposte max 4 MB; nessun dump di segreti; aggiornamenti verificati con SHA-256 + firma ECDSA P-256 |
 
@@ -137,7 +141,7 @@ Serve **Windows 10/11 x64** con **WebView2 Runtime** (già presente su Windows 1
 - **WebView2** è un prerequisito runtime; gli asset UI sono locali con CSP `default-src 'self'` e nessuna rete dal frontend.
 - **Angoli arrotondati**: DWM applica solo `0`, `smallRadius` o `radius`; un valore personalizzato diverso arrotonda solo il pannello (l'Hub avvisa). `perCornerRadius` di Windhawk non è replicato per angolo (si usa il massimo). Se si usa un altro strumento che cambia il raggio in modo non rilevabile, il pannello non lo segue. Solo Windows.
 - **Hardware**: GPU solo NVIDIA via NVML (AMD/Intel → `n/d`); temperatura CPU non disponibile senza sensori kernel (nessun driver aggiuntivo); RPM del disco richiede SMART/ATA con privilegi amministrativi e non esiste per NVMe; il tasso disco somma i volumi.
-- **AI**: le API di uso/costi di DeepSeek sono interne e non ufficiali (possono cambiare); il token di sessione va reincollato quando scade. OpenAI/Anthropic richiedono chiavi con permessi di fatturazione. I costi possono essere conservati «non aggiornati» fino al successo del tentativo successivo (con avviso e orario dell'ultima lettura).
+- **AI**: le API di uso/costi di DeepSeek sono interne e non ufficiali (possono cambiare); il token di sessione va reincollato quando scade. OpenAI/Anthropic richiedono chiavi con permessi di fatturazione. I costi possono essere conservati «non aggiornati» fino al successo del tentativo successivo (con avviso e orario dell'ultima lettura). Il grafico «Consumo» copre gli ultimi 7 giorni locali fino a oggi; nei primi 6 giorni del mese il backend legge anche il mese precedente (best-effort, timeout 20 s) per non perdere i giorni a cavallo di mese/anno; i giorni futuri del mese non sono mostrati.
 - **Localizzazione**: italiano e inglese per le nuove superfici (le altre lingue storiche non sono tradotte in questa iterazione).
 - **Aggiornamenti**: la 2.2.0 va installata manualmente una volta (le versioni precedenti non hanno l'updater); dalla 2.2.0 in poi gli aggiornamenti automatici funzionano. Nessun installer MSI.
 - **Firma**: nessuna firma Authenticode (manca un certificato CA); la fiducia è nella firma di release P-256. La chiave privata di firma non è nel repository.
@@ -153,7 +157,7 @@ Serve Windows 10/11 x64 con WebView2 Runtime, Rust 1.92 (toolchain MSVC) e Visua
 ```powershell
 cd rust
 .\build.ps1 -Target check      # cargo check
-.\build.ps1 -Target test       # 82 test unitari offline
+.\build.ps1 -Target test       # 84 test unitari offline
 .\build.ps1 -Target all        # test + release + selftest → dist\HWWidgetRs.exe + SHA-256
 .\build.ps1 -Target selftest   # 13 controlli offline dell'eseguibile
 ```
@@ -161,12 +165,12 @@ cd rust
 Per pubblicare una release: `build.ps1 -Target all` → `scripts\sign-release.ps1 -Exe dist\HWWidgetRs.exe -Version X.Y.Z -Notes "…"` → commit/tag/push → `scripts\publish-release.ps1 -Version X.Y.Z -NotesFile <note.md>`.
 
 ```text
-rust/                     applicazione 2.8.0 (Rust + Tauri 2)
+rust/                     applicazione 2.8.1 (Rust + Tauri 2)
   src-tauri/src/          backend: sensori, AI, store, finestre, DWM, corners, updater, selftest
   ui/                     Hub «Banco di misura» + widget + renderer condiviso + shared/corners.js
   scripts/                build, firma, pubblicazione release, installazione per-utente
 docs/REWRITE/             piano, specifica, design Hub, contratto, architettura, sicurezza, verifica
-docs/REWRITE/screenshots/ evidenze delle versioni (inclusi gli screenshot 2.8.0)
+docs/REWRITE/screenshots/ evidenze delle versioni (inclusi gli screenshot 2.8.0–2.8.1)
 docs/showcase/            immagini della vetrina (README e release)
 src/, tests/, tools/      implementazione .NET 10 della 2.0.0, conservata come storico
 ```

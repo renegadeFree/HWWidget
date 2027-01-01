@@ -1,5 +1,31 @@
 # Changelog — HW Widget Next
 
+## 2.8.1 — 1º gennaio 2027
+
+### Corretto
+
+- **DeepSeek — grafico «Consumo» vuoto al cambio di mese/anno**: il portale restituisce
+  i giorni di **tutto il mese** (anche quelli futuri, a zero) e il grafico prendeva gli
+  ultimi 7 elementi: il 1º gennaio erano il 25–31 gennaio (tutti a zero) e i giorni di
+  dicembre non venivano richiesti. Ora:
+  - il backend (`ai/deepseek.rs`) restituisce in `days` solo gli **ultimi 7 giorni
+    locali fino a oggi** (oggi incluso), scartando i giorni futuri;
+  - se la finestra attraversa il mese/anno precedente (giorni 1–6 del mese), chiede
+    anche `usage/amount` e `usage/cost` del mese precedente (timeout 20 s,
+    **best-effort**: un errore non invalida l'uso del mese corrente) e li usa solo per
+    il grafico; «Oggi», «Mese», modelli e saldo restano del mese corrente. Il 1º
+    gennaio 2027 → 26/12–31/12/2026 + 1/1/2027;
+  - il totale del grafico («Totale …»), l'aria-label e la sparkline dei canali
+    dell'Hub usano gli stessi 7 giorni.
+- **Verificato**: 84 test (2 nuovi: finestra ultimi 7 giorni con esclusione dei giorni
+  futuri; attraversamento anno con dicembre 2026 + 1/1/2027 e fallback best-effort),
+  selftest 13/13; probe con dati reali al 1º gennaio 2027: `days` = 26/12, 27/12, 28/12,
+  29/12, 30/12, 31/12, 1/1 con token/costi reali, «Oggi»/«Mese» = `$6,03` (solo 1/1),
+  modelli solo `deepseek-flash`; widget con grafico a 7 barre e «Totale 3,1G»,
+  screenshot `widget-deepseek-capodanno.png`; build `c4786dadaa75…` (5.331.968 byte).
+- <verifica reale 2.8.1 — da completare>
+- Dettagli in [06_VERIFICA.md](docs/REWRITE/06_VERIFICA.md).
+
 ## 2.8.0 — 31 dicembre 2026
 
 ### Novità

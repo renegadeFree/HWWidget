@@ -10,7 +10,7 @@ use super::{
     DeepSeekDay, DeepSeekModel, DeepSeekUsage, DeepSeekVerification,
 };
 use crate::secrets::{normalize_secret, normalize_token, AiSecrets};
-use chrono::{DateTime, Datelike, Local, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Days, Local, NaiveDate, Utc};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -22,6 +22,9 @@ pub const COST_ENDPOINT: &str = "https://platform.deepseek.com/api/v0/usage/cost
 pub const PLATFORM_APP_VERSION: &str = "1.0.0";
 pub const MIN_USAGE_TOKEN_LENGTH: usize = 40;
 pub const TYPICAL_USAGE_TOKEN_LENGTH: usize = 80;
+/// Giorni mostrati nel grafico «Consumo»: ultimi 7 giorni locali, oggi incluso. La
+/// finestra può attraversare il mese/anno precedente (es. il 1° gennaio: 26/12–1/1).
+const USAGE_WINDOW_DAYS: i64 = 7;
 
 pub const INVALID_USAGE_TOKEN_MESSAGE: &str =
     "token di utilizzo non valido o scaduto: riprendilo da platform.deepseek.com.";
@@ -109,6 +112,20 @@ pub fn parse_usage(
     usage: &mut DeepSeekUsage,
     local_today: NaiveDate,
 ) -> Result<(), String> {
+    parse_usage_full(amount_json, cost_json, None, None, usage, local_today)
+}
+
+/// Come `parse_usage`, con i giorni (best-effort) del mese precedente per completare la
+/// finestra di 7 giorni quando attraversa il confine di mese/anno. I dati del mese
+/// precedente servono solo al grafico: non entrano in modelli, «Oggi», «Mese» né saldo.
+fn parse_usage_full(
+    amount_json: &str,
+    cost_json: &str,
+    previous_amount_json: Option<&str>,
+    previous_cost_json: Option<&str>,
+    usage: &mut DeepSeekUsage,
+    local_today: NaiveDate,
+) -> Result<(), String> {
     usage.usage_ok = false;
     if let Err(error) = validate_amount_json(amount_json) {
         clear_usage_data(usage);
@@ -119,7 +136,15 @@ pub fn parse_usage(
         clear_usage_data(usage);
         return Err(error);
     }
-    if let Err(error) = build_usage(amount_json, cost_json, usage, &preferred, local_today) {
+    let previous_days = parse_previous_days(previous_amount_json, previous_cost_json, &preferred);
+    if let Err(error) = build_usage(
+        amount_json,
+        cost_json,
+        &previous_days,
+        usage,
+        &preferred,
+        local_today,
+    ) {
         clear_usage_data(usage);
         return Err(error);
     }
@@ -396,9 +421,64 @@ fn try_ds_date(value: &Value) -> Option<NaiveDate> {
 
 // ------------------------------------------------------------------ costruzione
 
+/// Inizio della finestra «ultimi 7 giorni» (oggi incluso).
+fn usage_window_start(today: NaiveDate) -> NaiveDate {
+    today
+        .checked_sub_days(Days::new((USAGE_WINDOW_DAYS - 1) as u64))
+        .unwrap_or(today)
+}
+
+/// Giorni (token e costo) del mese precedente, per la sola finestra del grafico «Consumo».
+/// Best-effort: JSON mancanti/non validi o risposte parziali vengono ignorati; i giorni del
+/// mese corrente restano validi. Il blocco costi viene scelto con la valuta preferita
+/// (quella del saldo), come per il mese corrente.
+fn parse_previous_days(
+    amount_json: Option<&str>,
+    cost_json: Option<&str>,
+    preferred_currency: &str,
+) -> BTreeMap<NaiveDate, DayAccum> {
+    let mut out: BTreeMap<NaiveDate, DayAccum> = BTreeMap::new();
+    if let Some(json) = amount_json {
+        if let Ok(root) = parse_json(json, AMOUNT_LABEL) {
+            if let Ok(biz) = open_envelope(&root, AMOUNT_LABEL, false) {
+                if let Some(Value::Array(days)) = biz.get("days") {
+                    for d in days {
+                        if let Some(day) = read_day(d, false) {
+                            let tokens: f64 = day.models.iter().map(|e| e.tokens).sum();
+                            if tokens.is_finite() && tokens >= 0.0 {
+                                out.entry(day.date).or_default().tokens += tokens;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if let Some(json) = cost_json {
+        if let Ok(root) = parse_json(json, COST_LABEL) {
+            if let Ok(biz) = open_envelope(&root, COST_LABEL, true) {
+                if let Some((block, _)) = pick_cost_block(biz, preferred_currency) {
+                    if let Some(Value::Array(days)) = block.get("days") {
+                        for d in days {
+                            if let Some(day) = read_day(d, true) {
+                                let cost: f64 = day.models.iter().map(|e| e.cost).sum();
+                                if cost.is_finite() && cost >= 0.0 {
+                                    out.entry(day.date).or_default().cost += cost;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 fn build_usage(
     amount_json: &str,
     cost_json: &str,
+    previous_days: &BTreeMap<NaiveDate, DayAccum>,
     usage: &mut DeepSeekUsage,
     preferred: &str,
     local_today: NaiveDate,
@@ -507,9 +587,34 @@ fn build_usage(
             .then_with(|| a.key.cmp(&b.key))
     });
 
-    // --- giorni restituiti (anche con valori 0), deduplicati, in ordine crescente
-    let mut days: Vec<DeepSeekDay> = Vec::with_capacity(day_totals.len());
-    for (date, acc) in &day_totals {
+    // --- giorni del grafico «Consumo»: ultimi 7 giorni locali, oggi incluso.
+    // L'API restituisce tutti i giorni del mese, inclusi quelli futuri a zero: filtro a
+    // `<= local_today` (altrimenti il 1° del mese il grafico mostrerebbe solo giorni
+    // futuri a zero) e, se la finestra attraversa il mese/anno precedente, aggiungo i
+    // giorni del mese precedente. Deduplicati, in ordine crescente.
+    let window_start = usage_window_start(local_today);
+    let mut chart_days: BTreeMap<NaiveDate, DayAccum> = BTreeMap::new();
+    for (&date, acc) in &day_totals {
+        if date >= window_start && date <= local_today {
+            chart_days.insert(
+                date,
+                DayAccum {
+                    tokens: acc.tokens,
+                    cost: acc.cost,
+                },
+            );
+        }
+    }
+    for (&date, acc) in previous_days {
+        if date >= window_start && date <= local_today {
+            chart_days.entry(date).or_insert(DayAccum {
+                tokens: acc.tokens,
+                cost: acc.cost,
+            });
+        }
+    }
+    let mut days: Vec<DeepSeekDay> = Vec::with_capacity(chart_days.len());
+    for (date, acc) in &chart_days {
         days.push(DeepSeekDay {
             date: date.format("%Y-%m-%d").to_string(),
             tokens: acc.tokens,
@@ -713,7 +818,45 @@ fn fetch_usage_core(
     }
     let preferred = normalize_currency(&usage.currency);
     validate_cost_json(&cost.body, &preferred)?;
-    parse_usage(&amount.body, &cost.body, usage, local_now.date_naive())?;
+
+    // Finestra «Consumo» (ultimi 7 giorni, oggi incluso): se inizia nel mese/anno
+    // precedente (es. il 1° gennaio → 26/12–1/1) chiedo anche i giorni di quel mese.
+    // Richieste best-effort: un errore qui non invalida l'uso del mese corrente; il
+    // grafico mostra i giorni disponibili.
+    let local_today = local_now.date_naive();
+    let start = usage_window_start(local_today);
+    let crosses_month = start.month() != local_today.month() || start.year() != local_today.year();
+    let (previous_amount, previous_cost) = if crosses_month {
+        let prev_query = format!("month={}&year={}", start.month(), start.year());
+        // Timeout breve (20 s): sono richieste accessorie per il solo grafico; se il
+        // mese precedente non risponde in fretta, il grafico usa i giorni disponibili.
+        let pa = http::get_with_timeout(
+            &format!("{AMOUNT_ENDPOINT}?{prev_query}"),
+            PLATFORM_HOST,
+            &headers,
+            http::REQUEST_TIMEOUT_SECS,
+        );
+        let pc = http::get_with_timeout(
+            &format!("{COST_ENDPOINT}?{prev_query}"),
+            PLATFORM_HOST,
+            &headers,
+            http::REQUEST_TIMEOUT_SECS,
+        );
+        (
+            if pa.ok { Some(pa.body) } else { None },
+            if pc.ok { Some(pc.body) } else { None },
+        )
+    } else {
+        (None, None)
+    };
+    parse_usage_full(
+        &amount.body,
+        &cost.body,
+        previous_amount.as_deref(),
+        previous_cost.as_deref(),
+        usage,
+        local_today,
+    )?;
     usage.usage_ok = true;
     usage.usage_stale = false;
     usage.usage_fetched_utc = usage.fetched_utc.clone();
@@ -1232,11 +1375,164 @@ mod tests {
             ..Default::default()
         };
         parse_usage(amount, cost, &mut u, fixed_today()).unwrap();
-        assert_eq!(u.days.len(), 2);
+        // Il giorno futuro (19/9) resta fuori dal grafico: la finestra finisce oggi.
+        // Il costo di oggi arriva dal blocco costi (giorno aggiunto con token 0).
+        assert_eq!(u.days.len(), 1);
         assert_eq!(u.days[0].label, "18/9");
-        assert_eq!(u.days[1].label, "19/9");
         assert_eq!(u.today_cost, "¥0,00");
         assert!((u.today_value).abs() < 1e-12);
+    }
+
+    /// Genera amount+cost di un mese con un solo modello e giorni 1..=days_in_month.
+    fn month_fixture(
+        year: i32,
+        month: u32,
+        days_in_month: u32,
+        model: &str,
+        tokens: &dyn Fn(u32) -> f64,
+        costs: &dyn Fn(u32) -> f64,
+    ) -> (String, String) {
+        let mut a_days = String::new();
+        let mut c_days = String::new();
+        let mut total_tokens = 0.0_f64;
+        let mut total_cost = 0.0_f64;
+        for day in 1..=days_in_month {
+            if day > 1 {
+                a_days.push(',');
+                c_days.push(',');
+            }
+            let t = tokens(day);
+            let c = costs(day);
+            total_tokens += t;
+            total_cost += c;
+            a_days.push_str(&format!(
+                r#"{{"date":"{year:04}-{month:02}-{day:02}","data":[{{"model":"{model}","usage":[{{"type":"RESPONSE_TOKEN","amount":"{t}"}}]}}]}}"#
+            ));
+            c_days.push_str(&format!(
+                r#"{{"date":"{year:04}-{month:02}-{day:02}","data":[{{"model":"{model}","usage":[{{"type":"RESPONSE_TOKEN","amount":"{c}"}}]}}]}}"#
+            ));
+        }
+        let amount = format!(
+            r#"{{"code":0,"data":{{"biz_data":{{"total":[{{"model":"{model}","usage":[{{"type":"RESPONSE_TOKEN","amount":"{total_tokens}"}}]}}],"days":[{a_days}]}}}}}}"#
+        );
+        let cost = format!(
+            r#"{{"code":0,"data":{{"biz_data":[{{"currency":"USD","total":[{{"model":"{model}","usage":[{{"type":"RESPONSE_TOKEN","amount":"{total_cost}"}}]}}],"days":[{c_days}]}}]}}}}"#
+        );
+        (amount, cost)
+    }
+
+    #[test]
+    fn usage_days_are_last_seven_ending_today() {
+        // L'API restituisce tutto il mese (10..25 settembre): il grafico deve mostrare
+        // solo la finestra 12..18 settembre, cioè gli ultimi 7 giorni fino a oggi.
+        let (amount, cost) = month_fixture(
+            2026,
+            9,
+            30,
+            "deepseek-chat",
+            &|day| if (10..=25).contains(&day) { f64::from(day) } else { 0.0 },
+            &|day| if (10..=25).contains(&day) { 1.0 } else { 0.0 },
+        );
+        let mut u = DeepSeekUsage {
+            currency: "USD".into(),
+            ..Default::default()
+        };
+        parse_usage(&amount, &cost, &mut u, NaiveDate::from_ymd_opt(2026, 9, 18).unwrap()).unwrap();
+        let dates: Vec<&str> = u.days.iter().map(|d| d.date.as_str()).collect();
+        assert_eq!(
+            dates,
+            vec![
+                "2026-09-12",
+                "2026-09-13",
+                "2026-09-14",
+                "2026-09-15",
+                "2026-09-16",
+                "2026-09-17",
+                "2026-09-18"
+            ]
+        );
+        assert_eq!(u.days[0].label, "12/9");
+        assert_eq!(u.days[6].label, "18/9");
+        assert!((u.days[0].tokens - 12.0).abs() < 1e-9);
+        assert!((u.days[6].tokens - 18.0).abs() < 1e-9);
+        assert!((u.days[6].cost - 1.0).abs() < 1e-9);
+        assert_eq!(u.today_cost, "$1,00");
+        // I giorni futuri (19..25) e quelli prima della finestra (10, 11) sono esclusi.
+        assert!(!dates.contains(&"2026-09-11"));
+        assert!(!dates.contains(&"2026-09-19"));
+    }
+
+    #[test]
+    fn usage_days_cross_year_include_previous_december() {
+        // 1° gennaio 2027: il grafico deve mostrare 26/12..31/12/2026 + 1/1/2027.
+        // I dati di dicembre non devono entrare in «Mese», modelli o «Oggi».
+        let (cur_a, cur_c) = month_fixture(
+            2027,
+            1,
+            31,
+            "deepseek-flash",
+            &|day| if day == 1 { 1000.0 } else { 0.0 },
+            &|day| if day == 1 { 5.0 } else { 0.0 },
+        );
+        let (prev_a, prev_c) = month_fixture(
+            2026,
+            12,
+            31,
+            "deepseek-v4-pro",
+            &|day| if day >= 26 { f64::from(day) } else { 0.0 },
+            &|day| if day >= 26 { f64::from(day) * 0.1 } else { 0.0 },
+        );
+        let today = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+        let mut u = DeepSeekUsage {
+            currency: "USD".into(),
+            ..Default::default()
+        };
+        parse_usage_full(&cur_a, &cur_c, Some(&prev_a), Some(&prev_c), &mut u, today).unwrap();
+        assert!(u.usage_ok);
+        assert_eq!(u.currency, "USD");
+        let dates: Vec<&str> = u.days.iter().map(|d| d.date.as_str()).collect();
+        assert_eq!(
+            dates,
+            vec![
+                "2026-12-26",
+                "2026-12-27",
+                "2026-12-28",
+                "2026-12-29",
+                "2026-12-30",
+                "2026-12-31",
+                "2027-01-01"
+            ]
+        );
+        let labels: Vec<&str> = u.days.iter().map(|d| d.label.as_str()).collect();
+        assert_eq!(labels, vec!["26/12", "27/12", "28/12", "29/12", "30/12", "31/12", "1/1"]);
+        assert!((u.days[0].tokens - 26.0).abs() < 1e-9);
+        assert!((u.days[5].tokens - 31.0).abs() < 1e-9);
+        assert!((u.days[6].tokens - 1000.0).abs() < 1e-9);
+        assert!((u.days[0].cost - 2.6).abs() < 1e-9);
+        assert!((u.days[5].cost - 3.1).abs() < 1e-9);
+        assert!((u.days[6].cost - 5.0).abs() < 1e-9);
+        // Solo il mese corrente entra nei totali e nei modelli.
+        assert_eq!(u.models.len(), 1);
+        assert_eq!(u.models[0].key, "deepseek-flash");
+        assert!((u.models[0].tokens - 1000.0).abs() < 1e-9);
+        assert!((u.month_value - 5.0).abs() < 1e-9);
+        assert_eq!(u.month_cost, "$5,00");
+        assert!((u.today_value - 5.0).abs() < 1e-9);
+        assert_eq!(u.today_cost, "$5,00");
+
+        // Mese precedente non disponibile o non valido: l'uso del mese corrente resta
+        // valido, il grafico mostra solo i giorni disponibili (1/1).
+        for (pa, pc) in [(None, None), (Some("non-json"), Some("{}"))] {
+            let mut degraded = DeepSeekUsage {
+                currency: "USD".into(),
+                ..Default::default()
+            };
+            parse_usage_full(&cur_a, &cur_c, pa, pc, &mut degraded, today).unwrap();
+            assert!(degraded.usage_ok);
+            let dates: Vec<&str> = degraded.days.iter().map(|d| d.date.as_str()).collect();
+            assert_eq!(dates, vec!["2027-01-01"]);
+            assert!((degraded.month_value - 5.0).abs() < 1e-9);
+        }
     }
 
     #[test]
